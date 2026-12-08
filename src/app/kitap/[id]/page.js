@@ -76,94 +76,94 @@ export default function KitapDetay({ params }) {
 
   useEffect(() => {
     async function fetchAll() {
-      const { data: { user } } = await supabase.auth.getUser();
-      
-      // 1. KİTABI ÇEK (Temel veriyi al)
-      const { data: book, error: bookError } = await supabase
-        .from('books')
-        .select('*')
-        .eq('id', id)
-        .single();
-      
+      // 1. TUR: Birbirine bağlı olmayan sorguları aynı anda gönder.
+      const loadChapters = async () => {
+        const result = await supabase.from('chapters')
+          .select('id, title, is_draft, order_no, views, word_count, audio_duration_seconds, image_count')
+          .eq('book_id', id)
+          .order('order_no', { ascending: true });
+        if (!result.error) return result.data;
+        // image_count kolonu henüz yoksa (migration çalışmadıysa) eski sorguya dön.
+        const fallback = await supabase.from('chapters')
+          .select('id, title, is_draft, order_no, views, word_count, audio_duration_seconds')
+          .eq('book_id', id)
+          .order('order_no', { ascending: true });
+        return fallback.data;
+      };
+
+      const [
+        { data: { user } },
+        { data: book, error: bookError },
+        chapters,
+        { count: follows },
+      ] = await Promise.all([
+        supabase.auth.getUser(),
+        supabase.from('books').select('*').eq('id', id).single(),
+        loadChapters(),
+        supabase.from('follows').select('*', { count: 'exact', head: true }).eq('book_id', id),
+      ]);
+
       if (bookError || !book) {
         setLoading(false);
         return;
       }
 
-      // 2. PROFİLİ BUL (GARANTİ YÖNTEM - Hibrit Sistem)
-      let authorProfile = null;
+      // 2. TUR: Kitaba bağlı sorgular (yazar, ortak yazar, takip durumu) paralel.
+      const loadAuthorProfile = async () => {
+        // GARANTİ YÖNTEM - Hibrit Sistem: id → username → email
+        if (book.user_id) {
+          const { data: pId } = await supabase.from('profiles').select('*').eq('id', book.user_id).maybeSingle();
+          if (pId) return pId;
+        }
+        if (book.username) {
+          const { data: pUser } = await supabase.from('profiles').select('*').eq('username', book.username).maybeSingle();
+          if (pUser) return pUser;
+        }
+        if (book.user_email) {
+          const { data: pEmail } = await supabase.from('profiles').select('*').eq('email', book.user_email).maybeSingle();
+          if (pEmail) return pEmail;
+        }
+        return null;
+      };
 
-      if (book.user_id) {
-        const { data: pId } = await supabase.from('profiles').select('*').eq('id', book.user_id).maybeSingle();
-        if (pId) authorProfile = pId;
-      }
-
-      if (!authorProfile && book.username) {
-        const { data: pUser } = await supabase.from('profiles').select('*').eq('username', book.username).maybeSingle();
-        if (pUser) authorProfile = pUser;
-      }
-
-      if (!authorProfile && book.user_email) {
-        const { data: pEmail } = await supabase.from('profiles').select('*').eq('email', book.user_email).maybeSingle();
-        if (pEmail) authorProfile = pEmail;
-      }
-
-      // 3. YAZAR ADMİN Mİ?
-      let authorIsAdmin = false;
-      const targetEmail = authorProfile?.email || book.user_email;
-      if (targetEmail) {
-         const { data: authorAdminCheck } = await supabase
-           .from('announcement_admins')
-           .select('*')
-           .eq('user_email', targetEmail)
-           .maybeSingle();
-         authorIsAdmin = !!authorAdminCheck;
-      }
-
-      // 3.5 ORTAK YAZAR PROFİLİ
-      let coAuthorProfile = null;
-      let coAuthorIsAdmin = false;
-      if (book.co_author_id && book.co_author_status === 'accepted') {
+      const loadCoAuthorProfile = async () => {
+        if (!book.co_author_id || book.co_author_status !== 'accepted') return null;
         const { data: coProfile } = await supabase
           .from('profiles')
           .select('*')
           .eq('id', book.co_author_id)
           .maybeSingle();
-        if (coProfile) {
-          coAuthorProfile = coProfile;
-          const { data: coAdminCheck } = await supabase
-            .from('announcement_admins')
-            .select('*')
-            .eq('user_email', coProfile.email)
-            .maybeSingle();
-          coAuthorIsAdmin = !!coAdminCheck;
-        }
-      }
+        return coProfile || null;
+      };
 
-      // 4. BEN ADMİN MİYİM?
-      let adminStatus = false;
-      if (user) {
-        const { data: admin } = await supabase
+      const loadFollowing = async () => {
+        if (!user) return false;
+        const { data: f } = await supabase.from('follows').select('*').eq('book_id', id).eq('user_email', user.email).maybeSingle();
+        return !!f;
+      };
+
+      const [authorProfile, coAuthorProfile, following] = await Promise.all([
+        loadAuthorProfile(),
+        loadCoAuthorProfile(),
+        loadFollowing(),
+      ]);
+
+      // 3. TUR: Yazar / ortak yazar / ben admin miyim? Tek sorguda.
+      const targetEmail = authorProfile?.email || book.user_email;
+      const coAuthorEmail = coAuthorProfile?.email;
+      const emailsToCheck = [...new Set([targetEmail, coAuthorEmail, user?.email].filter(Boolean))];
+      let adminEmailSet = new Set();
+      if (emailsToCheck.length) {
+        const { data: adminRows } = await supabase
           .from('announcement_admins')
-          .select('*')
-          .eq('user_email', user.email)
-          .maybeSingle();
-        if (admin) adminStatus = true;
+          .select('user_email')
+          .in('user_email', emailsToCheck);
+        adminEmailSet = new Set((adminRows || []).map(row => row.user_email));
       }
-      
-      // 5. BÖLÜMLERİ ÇEK
-      let { data: chapters, error: chaptersError } = await supabase.from('chapters')
-        .select('id, title, is_draft, order_no, views, word_count, audio_duration_seconds, image_count')
-        .eq('book_id', id)
-        .order('order_no', { ascending: true });
-      if (chaptersError) {
-        // image_count kolonu henüz yoksa (migration çalışmadıysa) eski sorguya dön.
-        ({ data: chapters } = await supabase.from('chapters')
-          .select('id, title, is_draft, order_no, views, word_count, audio_duration_seconds')
-          .eq('book_id', id)
-          .order('order_no', { ascending: true }));
-      }
-      
+      const authorIsAdmin = Boolean(targetEmail && adminEmailSet.has(targetEmail));
+      const coAuthorIsAdmin = Boolean(coAuthorEmail && adminEmailSet.has(coAuthorEmail));
+      const adminStatus = Boolean(user?.email && adminEmailSet.has(user.email));
+
       // Kullanıcı yazar veya admin değilse, sadece yayındaki bölümleri göster
       let filteredChapters = chapters || [];
       const willBeAuthor = user && book.user_email === user.email;
@@ -187,15 +187,6 @@ export default function KitapDetay({ params }) {
       const totalImages = publishedChapters.reduce((acc, curr) => {
         return acc + (Number(curr.image_count) || 0);
       }, 0) || 0;
-
-      const { count: follows } = await supabase.from('follows').select('*', { count: 'exact', head: true }).eq('book_id', id);
-     
-      
-      let following = false;
-      if (user) {
-        const { data: f } = await supabase.from('follows').select('*').eq('book_id', id).eq('user_email', user.email).maybeSingle();
-        following = !!f;
-      }
 
       setData({ 
         book, 

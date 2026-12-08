@@ -3,6 +3,25 @@
 import { useState } from 'react';
 import Image from 'next/image';
 
+// next.config.mjs > images.remotePatterns ile aynı tutulmalı.
+// Bu adreslerdeki görseller Next tarafından küçültülüp WebP/AVIF'e çevrilir;
+// diğerleri (blob/data önizlemeleri, bilinmeyen alan adları) olduğu gibi gösterilir.
+function canOptimize(src) {
+  if (typeof src !== 'string') return false;
+  if (src.startsWith('/') && !src.startsWith('//')) return true;
+  try {
+    const { protocol, hostname } = new URL(src);
+    if (protocol !== 'https:') return false;
+    return (
+      hostname.endsWith('.supabase.co') ||
+      hostname === 'supabase.kitaplab.com' ||
+      hostname === 'api.dicebear.com'
+    );
+  } catch {
+    return false;
+  }
+}
+
 export default function BookCoverImage({
   src,
   alt = 'Kitap kapağı',
@@ -34,7 +53,7 @@ export default function BookCoverImage({
         alt={alt}
         fill
         sizes={sizes}
-        unoptimized
+        unoptimized={!canOptimize(src)}
         className={className}
         onError={() => setImageFailed(true)}
         style={{ objectFit }}
@@ -49,7 +68,7 @@ export default function BookCoverImage({
         alt={alt}
         width={width}
         height={height}
-        unoptimized
+        unoptimized={!canOptimize(src)}
         className={className}
         onError={() => setImageFailed(true)}
         style={{ objectFit }}

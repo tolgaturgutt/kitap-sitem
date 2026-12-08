@@ -23,7 +23,7 @@ import { Toaster, toast } from "react-hot-toast";
 
 import { Capacitor } from "@capacitor/core";
 
-const inter = Inter({ subsets: ["latin"] });
+const inter = Inter({ subsets: ["latin", "latin-ext"] });
 
 const AD_EXCLUDED_PATHS = [
   "/giris",
