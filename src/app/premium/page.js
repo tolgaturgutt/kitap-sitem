@@ -32,7 +32,7 @@ const EMPTY_STATUS = {
   premium_is_permanent: false,
   is_admin: false,
   has_premium_access: false,
-  premium_price: 500,
+  premium_price: 400,
   premium_duration_months: 1,
   can_purchase_premium: false,
   is_plus: false,
@@ -289,7 +289,7 @@ export default function PremiumPage() {
       if (data?.server_now) {
         setServerOffsetMs(new Date(data.server_now).getTime() - Date.now());
       }
-      toast.success('+1 LabCoin kazandın! 🪙');
+      toast.success('+2 LabCoin kazandın! 🪙');
     } catch (error) {
       console.error('LabCoin rewarded ad error:', error);
       toast.error(getRewardErrorMessage(error));
@@ -341,7 +341,7 @@ export default function PremiumPage() {
   async function handlePurchasePremium() {
     if (status.has_premium_access || purchasingPremium) return;
 
-    const price = status.premium_price || 500;
+    const price = status.premium_price || 400;
     if (status.balance < price) {
       toast.error(`Premium için ${price - status.balance} LabCoin daha gerekiyor.`);
       return;
@@ -367,7 +367,7 @@ export default function PremiumPage() {
       const message = `${error?.message || ''} ${error?.details || ''}`.toLowerCase();
       toast.error(
         message.includes('labcoin_insufficient_balance')
-          ? 'Premium için en az 500 LabCoin gerekiyor.'
+          ? 'Premium için en az 400 LabCoin gerekiyor.'
           : 'Premium üyelik şu anda etkinleştirilemedi.',
         { id: toastId }
       );
@@ -399,7 +399,7 @@ export default function PremiumPage() {
                 LabCoin Merkezi
               </h1>
               <p className="mt-4 max-w-2xl text-sm leading-7 text-gray-600 dark:text-gray-300 md:text-base">
-                Ödüllü reklamı tamamla, 1 LabCoin kazan. Günde en fazla 4 kez
+                Ödüllü reklamı tamamla, 2 LabCoin kazan. Günde en fazla 4 kez
                 izleyebilir ve her ödülden sonra 30 dakika beklersin.
               </p>
             </div>
@@ -497,11 +497,11 @@ export default function PremiumPage() {
                   Ödüllü Reklam
                 </p>
                 <h2 className="mt-2 text-2xl font-black text-gray-950 dark:text-white">
-                  İzle ve 1 LabCoin kazan
+                  İzle ve 2 LabCoin kazan
                 </h2>
               </div>
               <span className="rounded-2xl bg-amber-100 px-4 py-3 text-sm font-black text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
-                +1
+                +2
               </span>
             </div>
 
@@ -550,7 +550,7 @@ export default function PremiumPage() {
                       ? 'Günlük hak tamamlandı'
                       : cooldownActive
                         ? `${formatCountdown(secondsUntilNext)} bekle`
-                        : 'Reklamı İzle • +1 LabCoin'}
+                        : 'Reklamı İzle • +2 LabCoin'}
             </button>
           </section>
         </div>
@@ -636,22 +636,22 @@ export default function PremiumPage() {
           <div className="grid gap-5 p-6 md:p-7">
             <div>
               <p className="text-[10px] font-black uppercase tracking-[0.25em] text-blue-600">
-                500 LabCoin · 1 Aylık Premium
+                400 LabCoin · 1 Aylık Premium
               </p>
               <h2 className="mt-2 text-2xl font-black tracking-tight text-gray-950 dark:text-white">
                 LabCoin&apos;lerini Premium&apos;a çevir
               </h2>
               <p className="mt-2 max-w-xl text-xs leading-6 text-gray-600 dark:text-gray-300">
-                500 LabCoin biriktirdiğinde başka bir engel olmadan hesabını 1 aylığına
+                400 LabCoin biriktirdiğinde başka bir engel olmadan hesabını 1 aylığına
                 Premium yapabilir ve bütün ayrıcalıkları anında açabilirsin. Süre dolunca
-                yeniden 500 LabCoin ile üyeliğini yenileyebilirsin.
+                yeniden 400 LabCoin ile üyeliğini yenileyebilirsin.
               </p>
 
               <div className="mt-4 rounded-2xl border border-blue-100 bg-white/75 p-4 dark:border-white/10 dark:bg-white/5">
                 <div className="flex items-center justify-between text-xs font-black">
                   <span className="text-gray-500">Premium hedefi</span>
                   <span className="text-gray-950 dark:text-white">
-                    {Math.min(status.balance, status.premium_price || 500)}/{status.premium_price || 500}
+                    {Math.min(status.balance, status.premium_price || 400)}/{status.premium_price || 400}
                   </span>
                 </div>
                 <div className="mt-3 h-3 overflow-hidden rounded-full bg-gray-200 dark:bg-white/10">
@@ -660,7 +660,7 @@ export default function PremiumPage() {
                     style={{
                       width: `${Math.min(
                         100,
-                        (status.balance / (status.premium_price || 500)) * 100
+                        (status.balance / (status.premium_price || 400)) * 100
                       )}%`
                     }}
                   />
@@ -673,7 +673,7 @@ export default function PremiumPage() {
                 disabled={
                   status.has_premium_access
                   || purchasingPremium
-                  || status.balance < (status.premium_price || 500)
+                  || status.balance < (status.premium_price || 400)
                 }
                 className="mt-5 w-full rounded-xl bg-blue-600 px-5 py-4 text-xs font-black uppercase tracking-wider text-white shadow-lg shadow-blue-600/20 transition-all hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -685,9 +685,9 @@ export default function PremiumPage() {
                       : '1 Aylık Premium Aktif ✓'
                   : purchasingPremium
                     ? 'Premium Açılıyor...'
-                    : status.balance >= (status.premium_price || 500)
-                      ? `${status.premium_price || 500} LabCoin ile Premium Ol`
-                      : `${(status.premium_price || 500) - status.balance} LabCoin Daha Gerekli`}
+                    : status.balance >= (status.premium_price || 400)
+                      ? `${status.premium_price || 400} LabCoin ile Premium Ol`
+                      : `${(status.premium_price || 400) - status.balance} LabCoin Daha Gerekli`}
               </button>
 
               {status.is_premium && (

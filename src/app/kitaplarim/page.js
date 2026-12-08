@@ -392,6 +392,21 @@ export default function KitaplarimSayfasi() {
             </Link>
 
             <Link
+              href="/kitap-ekle?tur=resimli"
+              className="flex items-center gap-3 p-3 rounded-xl bg-purple-50 hover:bg-purple-100 dark:bg-purple-500/10 dark:hover:bg-purple-500/15 transition-colors group"
+            >
+              <div className="w-10 h-10 bg-purple-600 rounded-xl flex items-center justify-center text-xl group-hover:scale-110 transition-transform">
+                🖼️
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <p className="text-xs font-black uppercase dark:text-white">Resimli Kitap</p>
+                </div>
+                <p className="text-[9px] text-gray-400">Görsellerle eser oluştur</p>
+              </div>
+            </Link>
+
+            <Link
               href="/pano-ekle"
               className="flex items-center gap-3 p-3 rounded-xl hover:bg-gray-50 dark:hover:bg-white/5 transition-colors group"
             >

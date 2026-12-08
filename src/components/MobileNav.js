@@ -137,6 +137,21 @@ return (
                   </span>
                 </span>
               </Link>
+
+              <Link
+                href="/kitap-ekle?tur=resimli"
+                onClick={() => setShowPlusMenu(false)}
+                className="flex items-center gap-3 p-3 rounded-2xl bg-purple-50 dark:bg-purple-500/10 hover:bg-purple-100 dark:hover:bg-purple-500/15 transition-all"
+              >
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-purple-600 text-white">
+                  🖼️
+                </span>
+                <span className="min-w-0">
+                  <span className="flex items-center gap-2">
+                    <span className="font-black text-[11px] whitespace-nowrap text-gray-800 dark:text-white">Resimli Kitap Ekle</span>
+                  </span>
+                </span>
+              </Link>
             </div>
           </div>
         </div>

@@ -15,6 +15,10 @@ export default function KitapEkle() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const isAudiobook = searchParams.get('tur') === 'sesli';
+  const isPictureBook = searchParams.get('tur') === 'resimli';
+  // Sesli kitap Premium'a özel; resimli kitabı tüm üyeler oluşturabilir.
+  const isPremiumBookType = isAudiobook;
+  const premiumBookLabel = 'Sesli kitap';
   const { canUsePremiumFeatures, loading: premiumAccessLoading } = usePremiumFeatureAccessState();
   const canUsePlusFeatures = usePlusFeatureAccess();
   const [loading, setLoading] = useState(false);
@@ -67,11 +71,11 @@ export default function KitapEkle() {
   }, []); 
 
   useEffect(() => {
-    if (!isAudiobook || premiumAccessLoading || canUsePremiumFeatures) return;
+    if (!isPremiumBookType || premiumAccessLoading || canUsePremiumFeatures) return;
 
-    toast.error('Sesli kitap yalnızca Premium üyeler ve adminler tarafından oluşturulabilir.');
+    toast.error(`${premiumBookLabel} yalnızca Premium üyeler ve adminler tarafından oluşturulabilir.`);
     router.replace('/premium');
-  }, [canUsePremiumFeatures, isAudiobook, premiumAccessLoading, router]);
+  }, [canUsePremiumFeatures, isPremiumBookType, premiumBookLabel, premiumAccessLoading, router]);
 
 // Resim Sıkıştırma Fonksiyonu
   async function handleImageChange(event) {
@@ -115,8 +119,8 @@ export default function KitapEkle() {
   }
   async function handleSubmit(e) {
     e.preventDefault();
-    if (isAudiobook && !canUsePremiumFeatures) {
-      toast.error('Sesli kitap yalnızca Premium üyeler ve adminler tarafından oluşturulabilir.');
+    if (isPremiumBookType && !canUsePremiumFeatures) {
+      toast.error(`${premiumBookLabel} yalnızca Premium üyeler ve adminler tarafından oluşturulabilir.`);
       return;
     }
     if (!formData.cover_file) {
@@ -196,7 +200,7 @@ export default function KitapEkle() {
           user_id: user.id,
           user_email: user.email,
           username: username,
-          book_type: isAudiobook ? 'audio' : 'text',
+          book_type: isAudiobook ? 'audio' : isPictureBook ? 'image' : 'text',
           co_author_id: coAuthorId,
           co_author_status: coAuthorStatus
         }
@@ -204,7 +208,7 @@ export default function KitapEkle() {
 
       if (error) throw error;
 
-      toast.success(isAudiobook ? 'Sesli kitap oluşturuldu!' : "Kitap başarıyla yayınlandı!");
+      toast.success(isAudiobook ? 'Sesli kitap oluşturuldu!' : isPictureBook ? 'Resimli kitap oluşturuldu!' : "Kitap başarıyla yayınlandı!");
       
       setTimeout(() => {
         router.push(`/kitap/${data[0].id}`);
@@ -214,10 +218,11 @@ export default function KitapEkle() {
       toast.error(
         (
           `${error?.message || ''}`.includes('PREMIUM_FEATURE_REQUIRED')
+          || `${error?.message || ''}`.includes('PREMIUM_AUDIOBOOK_REQUIRED')
           || `${error?.message || ''}`.includes('PLUS_FEATURE_REQUIRED')
         )
-          ? isAudiobook
-            ? 'Sesli kitap yalnızca Premium üyeler ve adminler tarafından oluşturulabilir.'
+          ? isPremiumBookType
+            ? `${premiumBookLabel} yalnızca Premium üyeler ve adminler tarafından oluşturulabilir.`
             : 'Kitap fragmanını yalnızca Plus, Premium üyeler ve adminler ekleyebilir.'
           : error.message || "Bir hata oluştu."
       );
@@ -231,16 +236,16 @@ export default function KitapEkle() {
       
       <div className="w-full max-w-2xl">
         <div className="text-center mb-10">
-          {isAudiobook && (
+          {isPremiumBookType && (
             <span className="mb-3 inline-flex rounded-full bg-amber-400 px-3 py-1 text-[9px] font-black uppercase tracking-widest text-black">
               Premium
             </span>
           )}
           <h1 className="text-4xl font-black dark:text-white tracking-tighter mb-2">
-            {isAudiobook ? 'Yeni Sesli Kitap Oluştur' : 'Yeni Kitap Yaz'}
+            {isAudiobook ? 'Yeni Sesli Kitap Oluştur' : isPictureBook ? 'Yeni Resimli Kitap Oluştur' : 'Yeni Kitap Yaz'}
           </h1>
           <p className="text-gray-400 text-sm font-bold uppercase tracking-widest">
-            {isAudiobook ? 'Podcast tarzı sesli eserini oluştur' : 'Hayal gücünü serbest bırak'}
+            {isAudiobook ? 'Podcast tarzı sesli eserini oluştur' : isPictureBook ? 'Görsellerle anlatılan eserini oluştur' : 'Hayal gücünü serbest bırak'}
           </p>
         </div>
 
@@ -249,7 +254,7 @@ export default function KitapEkle() {
           {/* Kitap Adı */}
           <div>
             <label className="block text-[10px] font-black uppercase tracking-widest text-gray-400 mb-2">
-              {isAudiobook ? 'Sesli Kitap Adı' : 'Kitap Adı'}
+              {isAudiobook ? 'Sesli Kitap Adı' : isPictureBook ? 'Resimli Kitap Adı' : 'Kitap Adı'}
             </label>
             <input 
               type="text" 
@@ -390,6 +395,8 @@ export default function KitapEkle() {
               ? 'Oluşturuluyor...'
               : isAudiobook
                 ? 'Sesli Kitabı Oluştur'
+                : isPictureBook
+                ? 'Resimli Kitabı Oluştur'
                 : 'Kitabı Yayınla'}
           </button>
 

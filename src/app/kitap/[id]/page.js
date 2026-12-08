@@ -152,10 +152,17 @@ export default function KitapDetay({ params }) {
       }
       
       // 5. BÖLÜMLERİ ÇEK
-      const { data: chapters } = await supabase.from('chapters')
-        .select('id, title, is_draft, order_no, views, word_count, audio_duration_seconds')
+      let { data: chapters, error: chaptersError } = await supabase.from('chapters')
+        .select('id, title, is_draft, order_no, views, word_count, audio_duration_seconds, image_count')
         .eq('book_id', id)
         .order('order_no', { ascending: true });
+      if (chaptersError) {
+        // image_count kolonu henüz yoksa (migration çalışmadıysa) eski sorguya dön.
+        ({ data: chapters } = await supabase.from('chapters')
+          .select('id, title, is_draft, order_no, views, word_count, audio_duration_seconds')
+          .eq('book_id', id)
+          .order('order_no', { ascending: true }));
+      }
       
       // Kullanıcı yazar veya admin değilse, sadece yayındaki bölümleri göster
       let filteredChapters = chapters || [];
@@ -176,6 +183,9 @@ export default function KitapDetay({ params }) {
       }, 0) || 0;
       const totalDuration = publishedChapters.reduce((acc, curr) => {
         return acc + (Number(curr.audio_duration_seconds) || 0);
+      }, 0) || 0;
+      const totalImages = publishedChapters.reduce((acc, curr) => {
+        return acc + (Number(curr.image_count) || 0);
       }, 0) || 0;
 
       const { count: follows } = await supabase.from('follows').select('*', { count: 'exact', head: true }).eq('book_id', id);
@@ -201,7 +211,8 @@ export default function KitapDetay({ params }) {
           comments: book.total_comment_count || 0, 
           chapters: publishedChapters.length,
           words: totalWords,
-          duration: totalDuration
+          duration: totalDuration,
+          images: totalImages
         },
         isFollowing: following, 
         user,
@@ -427,6 +438,7 @@ export default function KitapDetay({ params }) {
   // canEdit artık ikisini de kapsıyor
   const canEdit = isAuthor || isCoAuthor || data.isAdmin;
   const isAudiobook = data.book.book_type === 'audio';
+  const isPictureBook = data.book.book_type === 'image';
   const trailerEmbedUrl = getYouTubeEmbedUrl(data.book.trailer_url);
   const trailerPlaying = playingTrailerUrl === trailerEmbedUrl;
 
@@ -495,6 +507,11 @@ export default function KitapDetay({ params }) {
               {isAudiobook && (
                 <span className="inline-flex rounded-full bg-red-600 px-3 py-1 text-[8px] font-black uppercase tracking-widest text-white shadow-lg shadow-red-600/20">
                   🎧 Sesli Kitap
+                </span>
+              )}
+              {isPictureBook && (
+                <span className="inline-flex rounded-full bg-red-600 px-3 py-1 text-[8px] font-black uppercase tracking-widest text-white shadow-lg shadow-red-600/20">
+                  🖼️ Resimli Kitap
                 </span>
               )}
               <h1 className="min-w-0 break-words text-lg sm:text-2xl md:text-3xl lg:text-6xl font-black tracking-normal dark:text-white leading-tight uppercase">
@@ -600,11 +617,15 @@ export default function KitapDetay({ params }) {
               
               <div className="text-center">
                 <p className="text-base sm:text-xl lg:text-3xl font-black dark:text-white mb-0.5 lg:mb-1">
-                  {isAudiobook ? formatAudioDuration(data.stats.duration) : formatNumber(data.stats.words)}
+                  {isAudiobook
+                    ? formatAudioDuration(data.stats.duration)
+                    : isPictureBook
+                      ? formatNumber(data.stats.images)
+                      : formatNumber(data.stats.words)}
                 </p>
                 <p className="text-[6px] sm:text-[7px] lg:text-[9px] uppercase text-gray-400 font-black tracking-[0.08em] lg:tracking-widest flex items-center justify-center gap-0.5 sm:gap-1 leading-tight whitespace-nowrap">
-                  <span className="hidden sm:inline">{isAudiobook ? '🎧' : '✍️'}</span>
-                  {isAudiobook ? 'Toplam Süre' : 'Kelime'}
+                  <span className="hidden sm:inline">{isAudiobook ? '🎧' : isPictureBook ? '🖼️' : '✍️'}</span>
+                  {isAudiobook ? 'Toplam Süre' : isPictureBook ? 'Görsel' : 'Kelime'}
                 </p>
               </div>
             </div>
@@ -734,10 +755,14 @@ export default function KitapDetay({ params }) {
                    </button>
 
                    <Link 
-                     href={isAudiobook ? `/kitap/${id}/ses-bolumu-ekle` : `/kitap/${id}/bolum-ekle`}
+                     href={isAudiobook
+                       ? `/kitap/${id}/ses-bolumu-ekle`
+                       : isPictureBook
+                         ? `/kitap/${id}/resim-bolumu-ekle`
+                         : `/kitap/${id}/bolum-ekle`}
                     className="inline-flex items-center justify-center w-full sm:w-auto px-8 lg:px-10 py-3.5 lg:py-4 bg-gradient-to-r from-blue-600 to-blue-700 text-white rounded-full font-black text-[10px] uppercase tracking-widest shadow-lg shadow-blue-600/30 hover:shadow-blue-600/50 transition-all"
                    >
-                     {isAudiobook ? '+ SES BÖLÜMÜ EKLE' : '+ BÖLÜM EKLE'}
+                     {isAudiobook ? '+ SES BÖLÜMÜ EKLE' : isPictureBook ? '+ RESİMLİ BÖLÜM EKLE' : '+ BÖLÜM EKLE'}
                    </Link>
                    
                    <Link 
@@ -763,7 +788,7 @@ export default function KitapDetay({ params }) {
         <div className="mb-32">
           <div className="flex items-center justify-between mb-10">
             <h2 className="text-3xl font-black dark:text-white uppercase tracking-tighter italic flex items-center gap-3">
-              {isAudiobook ? '🎙️ Ses Bölümleri' : '📖 Eserin Bölümleri'}
+              {isAudiobook ? '🎙️ Ses Bölümleri' : isPictureBook ? '🖼️ Resimli Bölümler' : '📖 Eserin Bölümleri'}
               <span className="text-sm text-gray-400 font-normal">({visibleChapters.length})</span>
             </h2>
             
@@ -860,6 +885,7 @@ export default function KitapDetay({ params }) {
                             </div>
                             <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">
                               {isAudiobook ? '🎧' : '👁️'} {c.views || 0} {isAudiobook ? 'dinleme' : 'okuma'}
+                              {isPictureBook && Number(c.image_count) > 0 && ` · 🖼️ ${c.image_count} görsel`}
                             </p>
                           </div>
                         </div>
@@ -883,7 +909,9 @@ export default function KitapDetay({ params }) {
                           <Link 
                             href={isAudiobook
                               ? `/kitap/${id}/ses-bolumu-duzenle/${c.id}`
-                              : `/kitap/${id}/bolum-duzenle/${c.id}`}
+                              : isPictureBook
+                                ? `/kitap/${id}/resim-bolumu-duzenle/${c.id}`
+                                : `/kitap/${id}/bolum-duzenle/${c.id}`}
                             className="text-[9px] font-black uppercase text-blue-600 hover:text-blue-700 transition-colors px-3 py-1 bg-blue-50 dark:bg-blue-950/20 rounded-full"
                           >
                             ✏️ Düzenle

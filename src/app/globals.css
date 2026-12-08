@@ -632,3 +632,15 @@ body {
 .dark .highlight-comment {
   background-color: rgba(239, 68, 68, 0.15) !important;
 }
+
+/* Resimli kitap bölümleri: görseller tam genişlikte, kenar boşluksuz */
+.picture-book-page .chapter-reader-content img[data-chapter-image="true"] {
+  width: 100%;
+  max-height: none;
+  margin: 0;
+  border-radius: 0;
+}
+
+.picture-book-page .chapter-reader-content img[data-deferred-src]:not([data-image-loaded="true"]) {
+  width: 100%;
+}

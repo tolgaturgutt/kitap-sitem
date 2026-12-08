@@ -28,6 +28,24 @@ export default function BolumDuzenle({ params }) {
   const originalChapterRef = useRef({ paragraphs: [], paragraphKeys: [] });
   const [editorLoaded, setEditorLoaded] = useState(false);
 
+  // Resimli kitap bölümleri kendi düzenleme ekranını kullanır.
+  useEffect(() => {
+    let cancelled = false;
+    params.then(({ id, bolumId }) => {
+      supabase
+        .from('books')
+        .select('book_type')
+        .eq('id', id)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (!cancelled && data?.book_type === 'image') {
+            router.replace(`/kitap/${id}/resim-bolumu-duzenle/${bolumId}`);
+          }
+        });
+    });
+    return () => { cancelled = true; };
+  }, [params, router]);
+
   // 🔴 YASAKLI KELİMELERİ VERİTABANINDAN ÇEK
   useEffect(() => {
     async function fetchBannedWords() {

@@ -184,6 +184,22 @@ export default function DesktopSidebar() {
                     <span className="block text-[8px] text-gray-500">Podcast tarzı eser oluştur</span>
                   </span>
                 </Link>
+
+                <Link
+                  href="/kitap-ekle?tur=resimli"
+                  onClick={closeMenu}
+                  className="flex items-center gap-3 rounded-2xl bg-purple-50 p-3 transition-all hover:bg-purple-100 dark:bg-purple-500/10 dark:hover:bg-purple-500/15"
+                >
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-600 text-white">
+                    🖼️
+                  </span>
+                  <span>
+                    <span className="flex items-center gap-2">
+                      <span className="block text-xs font-black uppercase text-gray-800 dark:text-white">Resimli Kitap Ekle</span>
+                    </span>
+                    <span className="block text-[8px] text-gray-500">Görsellerle eser oluştur</span>
+                  </span>
+                </Link>
               </div>
             )}
           </div>

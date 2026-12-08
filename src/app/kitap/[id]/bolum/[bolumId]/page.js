@@ -520,6 +520,7 @@ export default function BolumDetay({ params }) {
     ? '/profil'
     : `/yazar/${authorProfile?.username || data.book?.username}`;
   const isAudiobook = data.book?.book_type === 'audio';
+  const isPictureBook = data.book?.book_type === 'image';
 
   return (
     <div className="min-h-screen bg-[#fcfcfc] dark:bg-[#080808]">
@@ -545,7 +546,7 @@ export default function BolumDetay({ params }) {
           </span>
           Bölümler
         </button>
-        {!isAudiobook && (
+        {!isAudiobook && !isPictureBook && (
           <button
             onClick={() => {
               setIsChapterListOpen(false);
@@ -655,7 +656,7 @@ export default function BolumDetay({ params }) {
         </div>
       )}
 
-      {!isAudiobook && isSettingsOpen && (
+      {!isAudiobook && !isPictureBook && isSettingsOpen && (
         <div className="fixed top-32 left-1/2 -translate-x-1/2 z-[60] w-[85%] max-w-md bg-white dark:bg-gray-900 border dark:border-white/10 rounded-[2.5rem] p-8 shadow-2xl animate-in zoom-in duration-200">
           <div className="flex justify-between items-center mb-8"><span className="text-[9px] font-black uppercase tracking-widest opacity-40">Okuma Ayarları</span><button onClick={() => setIsSettingsOpen(false)}>✕</button></div>
           <div className="space-y-8">
@@ -673,11 +674,11 @@ export default function BolumDetay({ params }) {
       )}
 
       <div className="flex justify-center min-h-screen relative">
-        <main className={`w-full max-w-2xl pt-48 pb-20 px-6 md:px-8 shrink-0 transition-colors duration-500 ${
-          isAudiobook ? 'bg-[#0b0b0b] text-white' : readerSettings.theme
+        <main className={`w-full max-w-2xl pt-48 pb-20 ${isPictureBook ? 'px-3 md:px-6' : 'px-6 md:px-8'} shrink-0 transition-colors duration-500 ${
+          isAudiobook || isPictureBook ? 'bg-[#0b0b0b] text-white' : readerSettings.theme
         }`}>
           <header 
-            className={`${isAudiobook ? 'mb-10' : 'mb-24'} text-center select-none`}
+            className={`${isAudiobook || isPictureBook ? 'mb-10' : 'mb-24'} text-center select-none`}
             onCopy={(e) => e.preventDefault()}
             onContextMenu={(e) => e.preventDefault()}
           >
@@ -692,6 +693,49 @@ export default function BolumDetay({ params }) {
               coverUrl={data.book?.cover_url}
               storageKey={`kitaplab_audio_progress_${bolumId}`}
             />
+          ) : isPictureBook ? (
+            <article
+              className="select-none space-y-8"
+              onCopy={(e) => e.preventDefault()}
+              onContextMenu={(e) => e.preventDefault()}
+            >
+              {paragraphs.map((para, i) => {
+                const paraId = i.toString();
+                const paraKey = paragraphKeys[i] || paraId;
+                const count = paraCommentCounts[paraKey] || 0;
+                const isActive = activePara === paraKey;
+
+                return (
+                  <figure
+                    key={paraKey}
+                    className={`picture-book-page overflow-hidden rounded-3xl border transition-colors ${
+                      isActive ? 'border-red-600' : 'border-white/10'
+                    } bg-black`}
+                    data-para-id={paraId}
+                    data-para-key={paraKey}
+                  >
+                    <ChapterParagraphContent html={para} />
+                    <figcaption className="flex items-center justify-between gap-3 px-4 py-3">
+                      <span className="text-[10px] font-black uppercase tracking-widest text-white/35">
+                        {i + 1} / {paragraphs.length}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setActivePara(isActive ? null : paraKey)}
+                        className={`flex items-center gap-2 rounded-full px-4 py-2 text-[10px] font-black uppercase tracking-widest transition-colors ${
+                          isActive || count > 0
+                            ? 'bg-red-600 text-white hover:bg-red-500'
+                            : 'bg-white/10 text-white/70 hover:bg-white/20 hover:text-white'
+                        }`}
+                      >
+                        <span aria-hidden="true">💬</span>
+                        {count > 0 ? `${count} Yorum` : 'Yorum Yap'}
+                      </button>
+                    </figcaption>
+                  </figure>
+                );
+              })}
+            </article>
           ) : (
             <article
               className={`${readerSettings.fontFamily} leading-[2.1] select-none`}
@@ -864,7 +908,7 @@ export default function BolumDetay({ params }) {
           <div className="keyboard-safe-panel absolute left-4 right-4 top-16 bottom-4 md:inset-0 bg-white dark:bg-[#0f0f0f] md:border dark:border-white/10 rounded-[2rem] shadow-2xl flex flex-col overflow-hidden">
             
             <div className="shrink-0 p-4 border-b dark:border-white/5 flex justify-between items-center font-black text-[8px] uppercase tracking-widest bg-white dark:bg-[#0f0f0f] z-50 relative rounded-t-[2rem]">
-              <span className="opacity-40">Paragraf Yorumları</span>
+              <span className="opacity-40">{isPictureBook ? 'Görsel Yorumları' : 'Paragraf Yorumları'}</span>
               
               <button 
                 onClick={() => setActivePara(null)} 

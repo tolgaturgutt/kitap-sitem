@@ -34,7 +34,6 @@ export default function PanoDuzenle({ params }) {
   const [pollQuestion, setPollQuestion] = useState('');
   const [pollOptions, setPollOptions] = useState(['', '']);
   const [pollAllowsMultiple, setPollAllowsMultiple] = useState(false);
-  const [initialPollSignature, setInitialPollSignature] = useState('');
 
   useEffect(() => {
     async function init() {
@@ -80,30 +79,15 @@ export default function PanoDuzenle({ params }) {
         });
 
         if (pollError) {
+          // Anket kilitli ve sadece gösteriliyor; yüklenemezse düzenlemeyi engelleme.
           console.error('Pano poll load error:', pollError);
-          toast.error('Anket seçenekleri yüklenemedi. Lütfen tekrar dene.');
-          router.push('/profil');
-          return;
         }
 
-        const optionLabels = (existingPollOptions || []).map(option => option.label);
+        const optionLabels = (pollError ? [] : existingPollOptions || []).map(option => option.label);
         setHasPoll(true);
         setPollQuestion(pano.poll_question);
         setPollOptions(optionLabels.length >= 2 ? optionLabels : ['', '']);
         setPollAllowsMultiple(Boolean(pano.poll_allows_multiple));
-        setInitialPollSignature(JSON.stringify({
-          hasPoll: true,
-          question: pano.poll_question.trim(),
-          allowsMultiple: Boolean(pano.poll_allows_multiple),
-          options: optionLabels
-        }));
-      } else {
-        setInitialPollSignature(JSON.stringify({
-          hasPoll: false,
-          question: '',
-          allowsMultiple: false,
-          options: []
-        }));
       }
 
      // D) KİTAPLARI GETİR - ✅ KENDİ KİTAPLARI + ORTAK YAZAR OLDUĞU KİTAPLARI GETİR
@@ -117,7 +101,19 @@ export default function PanoDuzenle({ params }) {
       // Hayalet Filtresi: Bölümü olmayanları at
       if (allBooks) {
         allBooks = allBooks.filter(book => book.chapters?.some(chapter => !chapter.is_draft));
-        
+
+        // Admin başkasının panosunu düzenliyorsa panonun kitabı admin'in kendi
+        // kitap listesinde olmaz. Kitabı ayrıca çekip listeye ekle; aksi halde
+        // kitap seçili görünmez, kaydetme kilitlenir veya kitap bağlantısı silinir.
+        if (isAdmin && pano.book_id && !allBooks.some(book => book.id === pano.book_id)) {
+          const { data: panoBook } = await supabase
+            .from('books')
+            .select('id, title, cover_url, user_email, username')
+            .eq('id', pano.book_id)
+            .maybeSingle();
+          if (panoBook) allBooks = [panoBook, ...allBooks];
+        }
+
         // Profil resimlerini ekle
         const booksWithProfiles = await Promise.all(
           allBooks.map(async (book) => {
@@ -191,16 +187,6 @@ export default function PanoDuzenle({ params }) {
     return values.map(value => value.trim()).filter(value => value.length > 0);
   }
 
-  function getPollSignature() {
-    return JSON.stringify({
-      hasPoll,
-      question: hasPoll ? pollQuestion.trim() : '',
-      allowsMultiple: hasPoll ? pollAllowsMultiple : false,
-      options: hasPoll ? normalizePollOptions(pollOptions) : []
-    });
-  }
-
-  const pollDefinitionChanged = initialPollSignature !== '' && initialPollSignature !== getPollSignature();
 
   async function handlePanoImageUpload(e) {
     const file = e.target.files?.[0];
@@ -295,21 +281,6 @@ export default function PanoDuzenle({ params }) {
       return;
     }
 
-    const cleanedPollOptions = normalizePollOptions(pollOptions);
-    if (hasPoll && pollQuestion.trim().length < 3) {
-      toast.error('Anket sorusu en az 3 karakter olmalı!');
-      return;
-    }
-    if (hasPoll && cleanedPollOptions.length < 2) {
-      toast.error('Ankete en az 2 dolu seçenek eklemelisin!');
-      return;
-    }
-    if (hasPoll && new Set(cleanedPollOptions.map(option => option.toLocaleLowerCase('tr-TR'))).size !== cleanedPollOptions.length) {
-      toast.error('Anket seçenekleri birbirinden farklı olmalı!');
-      return;
-    }
-
-    if (hasPoll) setPollOptions(cleanedPollOptions);
 
     setSaving(true);
     const toastId = toast.loading('Pano güncelleniyor...');
@@ -321,10 +292,11 @@ export default function PanoDuzenle({ params }) {
       p_book_id: selectedBook?.id || null,
       p_chapter_id: selectedBook ? selectedChapter?.id || null : null,
       p_image_url: panoImageUrl || null,
+      // Anketler kilitli: sunucu anket alanlarını yok sayar.
       p_has_poll: hasPoll,
-      p_question: hasPoll ? pollQuestion.trim() : null,
-      p_allows_multiple: hasPoll ? pollAllowsMultiple : null,
-      p_options: hasPoll ? cleanedPollOptions : []
+      p_question: null,
+      p_allows_multiple: null,
+      p_options: []
     });
 
     if (error) {
@@ -392,88 +364,28 @@ export default function PanoDuzenle({ params }) {
           </div>
 
           {/* ANKET */}
-          <div className="rounded-3xl border border-purple-200 bg-purple-50/60 p-5 dark:border-purple-900/40 dark:bg-purple-900/10">
-            <label className="flex cursor-pointer items-center justify-between gap-4">
-              <div>
-                <p className="text-xs font-black uppercase tracking-widest text-purple-700 dark:text-purple-300">Anket</p>
-                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Panoya anket ekleyebilir veya mevcut anketi düzenleyebilirsin.</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={hasPoll}
-                onChange={(e) => setHasPoll(e.target.checked)}
-                className="h-5 w-5 accent-purple-600"
-              />
-            </label>
-
-            {hasPoll && (
-              <div className="mt-5 space-y-4 border-t border-purple-200 pt-5 dark:border-purple-900/40">
+          {hasPoll && (
+            <div className="rounded-3xl border border-purple-200 bg-purple-50/60 p-5 dark:border-purple-900/40 dark:bg-purple-900/10">
+              <div className="flex items-start justify-between gap-4">
                 <div>
-                  <label className="mb-2 block text-[10px] font-black uppercase tracking-widest text-gray-500">Anket Sorusu *</label>
-                  <input
-                    value={pollQuestion}
-                    onChange={(e) => setPollQuestion(e.target.value)}
-                    maxLength={200}
-                    placeholder="Okurlara ne sormak istersin?"
-                    className="w-full rounded-2xl border bg-white p-4 text-sm outline-none focus:border-purple-600 dark:border-white/10 dark:bg-black"
-                  />
+                  <p className="text-xs font-black uppercase tracking-widest text-purple-700 dark:text-purple-300">📊 Anket</p>
+                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Yayınlanan anketler değiştirilemez. Panonun diğer bilgilerini düzenleyebilirsin.</p>
                 </div>
-
-                <div className="space-y-2">
-                  <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500">Seçenekler *</label>
-                  {pollOptions.map((option, index) => (
-                    <div key={index} className="flex gap-2">
-                      <input
-                        value={option}
-                        onChange={(e) => setPollOptions(current => current.map((item, itemIndex) => itemIndex === index ? e.target.value : item))}
-                        maxLength={100}
-                        placeholder={`${index + 1}. seçenek`}
-                        className="flex-1 rounded-xl border bg-white p-3 text-sm outline-none focus:border-purple-600 dark:border-white/10 dark:bg-black"
-                      />
-                      {pollOptions.length > 2 && (
-                        <button
-                          type="button"
-                          onClick={() => setPollOptions(current => current.filter((_, itemIndex) => itemIndex !== index))}
-                          className="rounded-xl px-3 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20"
-                          aria-label="Seçeneği kaldır"
-                        >
-                          ✕
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                  {pollOptions.length < 10 && (
-                    <button
-                      type="button"
-                      onClick={() => setPollOptions(current => [...current, ''])}
-                      className="text-xs font-black text-purple-600 hover:text-purple-700"
-                    >
-                      + Seçenek ekle
-                    </button>
-                  )}
-                </div>
-
-                <label className="flex cursor-pointer items-start gap-3 rounded-2xl bg-white p-4 dark:bg-black/40">
-                  <input
-                    type="checkbox"
-                    checked={pollAllowsMultiple}
-                    onChange={(e) => setPollAllowsMultiple(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 accent-purple-600"
-                  />
-                  <span>
-                    <span className="block text-xs font-black dark:text-white">Birden fazla seçenek seçilebilsin</span>
-                    <span className="mt-1 block text-[11px] text-gray-500">Kapalıysa herkes yalnızca bir seçeneğe oy verebilir.</span>
-                  </span>
-                </label>
+                <span className="shrink-0 rounded-full bg-purple-100 px-3 py-1 text-[10px] font-black uppercase tracking-wider text-purple-700 dark:bg-purple-500/10 dark:text-purple-300">🔒 Kilitli</span>
               </div>
-            )}
-
-            {pollDefinitionChanged && (
-              <p className="mt-4 rounded-2xl bg-amber-100 px-4 py-3 text-[11px] font-bold text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
-                Anket yapısı değiştiği için mevcut oylar, panoyu güncellediğinde sıfırlanacak.
-              </p>
-            )}
-          </div>
+              <div className="mt-4 space-y-2 border-t border-purple-200 pt-4 dark:border-purple-900/40">
+                <p className="text-sm font-black dark:text-white">{pollQuestion}</p>
+                {normalizePollOptions(pollOptions).map((option, index) => (
+                  <div key={index} className="rounded-xl border bg-white p-3 text-sm text-gray-700 dark:border-white/10 dark:bg-black dark:text-gray-300">
+                    {option}
+                  </div>
+                ))}
+                <p className="text-[11px] text-gray-500">
+                  {pollAllowsMultiple ? 'Birden fazla seçenek seçilebilir.' : 'Yalnızca bir seçenek seçilebilir.'}
+                </p>
+              </div>
+            </div>
+          )}
 
           <div>
               <label className="block text-xs font-black uppercase tracking-widest text-gray-600 dark:text-gray-400 mb-3">
@@ -668,12 +580,7 @@ export default function PanoDuzenle({ params }) {
                 !title.trim() ||
                 !content.trim() ||
                 (!selectedBook && !isAdmin) ||
-                (!selectedBook && isAdmin && !panoImageUrl && !hasPoll) ||
-                (hasPoll && (
-                  pollQuestion.trim().length < 3 ||
-                  normalizePollOptions(pollOptions).length < 2 ||
-                  new Set(normalizePollOptions(pollOptions).map(option => option.toLocaleLowerCase('tr-TR'))).size !== normalizePollOptions(pollOptions).length
-                ))
+                (!selectedBook && isAdmin && !panoImageUrl && !hasPoll)
               }
             >
               {saving ? 'Güncelleniyor...' : '💾 Panoyu Güncelle'}

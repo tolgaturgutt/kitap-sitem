@@ -220,7 +220,7 @@ export default function PanoEkle() {
       return;
     }
     if (!content.trim()) {
-      toast.error('İçerik gerekli!');
+      toast.error(hasPoll ? 'İçerik gerekli! Anketli panolarda da kısa bir açıklama yazmalısın.' : 'İçerik gerekli!');
       return;
     }
     if (books.length === 0 && !isAdmin) {
@@ -666,19 +666,9 @@ export default function PanoEkle() {
             <button
               type="submit"
               className="flex-[2] py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl font-black uppercase text-sm shadow-lg shadow-blue-600/30 transition-all disabled:opacity-50"
-              disabled={
-                saving ||
-                uploadingImage ||
-                !title.trim() ||
-                !content.trim() ||
-                (!selectedBook && !isAdmin) ||
-                (!selectedBook && isAdmin && !panoImageUrl && !hasPoll) ||
-                (hasPoll && (
-                  pollQuestion.trim().length < 3 ||
-                  normalizePollOptions(pollOptions).length < 2 ||
-                  new Set(normalizePollOptions(pollOptions).map(option => option.toLocaleLowerCase('tr-TR'))).size !== normalizePollOptions(pollOptions).length
-                ))
-              }
+              // Eksik alanlar butonu kilitlemez; handleSubmit hangi alanın eksik
+              // olduğunu uyarı olarak gösterir.
+              disabled={saving || uploadingImage}
             >
               {saving ? 'Oluşturuluyor...' : '📋 Panoyu Yayınla'}
             </button>

@@ -26,6 +26,18 @@ export default function BolumEkle({ params }) {
   const editorRef = useRef(null);
   const router = useRouter();
 
+  // Resimli kitaplar kendi bölüm ekranını kullanır.
+  useEffect(() => {
+    supabase
+      .from('books')
+      .select('book_type')
+      .eq('id', id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data?.book_type === 'image') router.replace(`/kitap/${id}/resim-bolumu-ekle`);
+      });
+  }, [id, router]);
+
   // 🔴 YASAKLI KELİMELERİ VERİTABANINDAN ÇEK
   useEffect(() => {
     async function fetchBannedWords() {
