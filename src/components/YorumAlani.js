@@ -180,7 +180,13 @@ export default function YorumAlani({ type, targetId, bookId, paraId = null, para
   useEffect(() => {
     // Sadece yeni yorum eklendiğinde scroll yap
     if (type === 'paragraph' && shouldScrollToBottomRef.current && commentsEndRef.current) {
-      commentsEndRef.current.scrollIntoView({ behavior: 'smooth' });
+      // Sadece yorum listesini kaydır; scrollIntoView arkadaki okuma sayfasını da kaydırabiliyor.
+      const listContainer = commentsEndRef.current.closest('.overflow-y-auto');
+      if (listContainer) {
+        listContainer.scrollTo({ top: listContainer.scrollHeight, behavior: 'smooth' });
+      } else {
+        commentsEndRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
       shouldScrollToBottomRef.current = false;
     }
   }, [comments, type]);

@@ -17,6 +17,7 @@ import {
   isInterstitialCooldownComplete,
   showInterstitialIfReady,
 } from "@/lib/admobHelper";
+import { runBackHandler } from "@/lib/backHandler";
 
 import { ThemeProvider } from "next-themes";
 import { Toaster, toast } from "react-hot-toast";
@@ -160,6 +161,9 @@ useEffect(() => {
     if (cancelled) return;
 
     const onBack = () => {
+    // Açık bir panel/menü varsa geri tuşu önce onu kapatsın.
+    if (runBackHandler()) return;
+
     const currentPath = pathnameRef.current || "/";
 
     // ✅ Ana sayfa: 1 uyarı, 2. basışta (Android) çık

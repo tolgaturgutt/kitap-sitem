@@ -2,6 +2,7 @@
 
 import { memo, useEffect, useRef, useState, use } from 'react';
 import { supabase } from '@/lib/supabase';
+import { pushBackHandler } from '@/lib/backHandler';
 import Link from 'next/link';
 import YorumAlani from '@/components/YorumAlani';
 import { toast } from 'react-hot-toast';
@@ -109,6 +110,24 @@ const ChapterParagraphContent = memo(function ChapterParagraphContent({ html }) 
     />
   );
 });
+
+// Okuma konumu: bölüm bazında, uygulama/sekme açık kaldıkça (sessionStorage).
+// Piksel yerine "ekranın üstündeki paragraf + o paragrafın ekrandaki yeri"
+// saklanır; görseller sonradan yüklense de konum doğru kalır.
+const READER_TOP_OFFSET = 140; // sabit üst menülerin kapladığı alan
+const READ_POSITION_PARAMS = ['openPara', 'openParaKey', 'scrollTo', 'commentId'];
+
+function readPositionStorageKey(chapterId) {
+  return `kitaplab_read_pos_${chapterId}`;
+}
+
+function findParagraphElement(paraKey) {
+  if (paraKey === null || paraKey === undefined) return null;
+  const selectorValue = typeof CSS !== 'undefined' && CSS.escape
+    ? CSS.escape(String(paraKey))
+    : String(paraKey).replace(/"/g, '\\"');
+  return document.querySelector(`[data-para-key="${selectorValue}"]`);
+}
 
 export default function BolumDetay({ params }) {
   const decodedParams = use(params);
@@ -420,6 +439,107 @@ export default function BolumDetay({ params }) {
       document.removeEventListener('keydown', handleEscape);
     };
   }, [isChapterListOpen]);
+
+  const isChapterReady =
+    !loading && Boolean(data.chapter) && String(data.chapter.id) === String(bolumId);
+
+  // Geri dönüldüğünde / sayfa yenilendiğinde kaldığın paragrafa dön.
+  const restoredChapterRef = useRef(null);
+  useEffect(() => {
+    if (!isChapterReady) return;
+    if (restoredChapterRef.current === bolumId) return;
+    restoredChapterRef.current = bolumId;
+
+    // Bildirimden / yorum linkinden gelindiyse o hedef öncelikli.
+    if (READ_POSITION_PARAMS.some(param => searchParams.get(param) !== null)) return;
+
+    let saved = null;
+    try {
+      saved = JSON.parse(sessionStorage.getItem(readPositionStorageKey(bolumId)) || 'null');
+    } catch {
+      saved = null;
+    }
+    if (!saved) return;
+
+    let cancelled = false;
+    let userMoved = false;
+    const markUserMoved = () => { userMoved = true; };
+
+    const applyPosition = () => {
+      if (cancelled || userMoved) return;
+      const paragraph = findParagraphElement(saved.key);
+      const target = paragraph
+        ? paragraph.getBoundingClientRect().top + window.scrollY - (Number(saved.offset) || 0)
+        : Number(saved.y) || 0;
+      if (target > 0) window.scrollTo(0, target);
+    };
+
+    const frame = window.requestAnimationFrame(applyPosition);
+    // Üstteki görseller geç yüklenip içeriği kaydırırsa konumu bir kez daha düzelt.
+    const retryTimers = [400, 1200].map(delay => window.setTimeout(applyPosition, delay));
+
+    window.addEventListener('touchstart', markUserMoved, { passive: true });
+    window.addEventListener('wheel', markUserMoved, { passive: true });
+    window.addEventListener('keydown', markUserMoved);
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frame);
+      retryTimers.forEach(timer => window.clearTimeout(timer));
+      window.removeEventListener('touchstart', markUserMoved);
+      window.removeEventListener('wheel', markUserMoved);
+      window.removeEventListener('keydown', markUserMoved);
+    };
+  }, [isChapterReady, bolumId, searchParams]);
+
+  // Okurken konumu kaydet.
+  useEffect(() => {
+    if (!isChapterReady) return;
+
+    const storageKey = readPositionStorageKey(bolumId);
+    let frame = null;
+
+    const savePosition = () => {
+      frame = null;
+      const paragraphs = document.querySelectorAll('[data-para-key]');
+      let position = { key: null, offset: 0, y: window.scrollY };
+
+      for (const paragraph of paragraphs) {
+        const rect = paragraph.getBoundingClientRect();
+        if (rect.bottom > READER_TOP_OFFSET) {
+          position = { key: paragraph.dataset.paraKey, offset: rect.top, y: window.scrollY };
+          break;
+        }
+      }
+
+      try {
+        sessionStorage.setItem(storageKey, JSON.stringify(position));
+      } catch {
+        // Depolama kapalıysa (gizli sekme vb.) sessizce geç.
+      }
+    };
+
+    const onScroll = () => {
+      if (frame === null) frame = window.requestAnimationFrame(savePosition);
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (frame !== null) window.cancelAnimationFrame(frame);
+    };
+  }, [isChapterReady, bolumId]);
+
+  // Android geri tuşu: yorum paneli / ayarlar / bölüm listesi açıksa önce onu kapat.
+  const hasOpenOverlay = activePara !== null || isSettingsOpen || isChapterListOpen;
+  useEffect(() => {
+    if (!hasOpenOverlay) return;
+    return pushBackHandler(() => {
+      setActivePara(null);
+      setIsSettingsOpen(false);
+      setIsChapterListOpen(false);
+    });
+  }, [hasOpenOverlay]);
 
   const handleLike = async () => {
     if (!user) return toast.error("Beğenmek için giriş yapmalısın.");

@@ -526,7 +526,20 @@ html, body {
   height: 100%;
   width: 100%;
   max-width: 100%;
-  overflow-x: hidden;
+  /* "clip" yatay taşmayı gizler ama "hidden" gibi body'yi ayrı bir kaydırma
+     alanına çevirmez. Böylece sayfayı pencere kaydırır ve tarayıcı/uygulama
+     geri dönüldüğünde okuma konumunu koruyabilir. */
+  overflow-x: clip;
+}
+
+@supports not (overflow-x: clip) {
+  html {
+    overflow-x: visible;
+  }
+
+  body {
+    overflow-x: hidden;
+  }
 }
 
 body {
