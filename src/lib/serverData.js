@@ -7,6 +7,9 @@ import { unstable_cache } from 'next/cache';
 import { fetchHomePublicData } from '@/lib/homeData';
 import { fetchBookPublicData } from '@/lib/bookData';
 import { fetchCategoryData } from '@/lib/categoryData';
+import { fetchChapterPublicData } from '@/lib/chapterData';
+import { BOOK_LIST_STATS_SELECT, normalizeBookStat } from '@/lib/bookStats';
+import { computeLeaderboard } from '@/lib/leaderboardData';
 
 const REVALIDATE_SECONDS = 60;
 
@@ -62,4 +65,41 @@ export const getCategories = unstable_cache(
     }),
   ['kitaplab-categories-v1'],
   { revalidate: 300, tags: ['categories'] }
+);
+
+// Okuma ekranı: sadece yayındaki bölümler sunucuda hazırlanır (taslaklar asla).
+export const getChapterData = unstable_cache(
+  (bookId, chapterId) =>
+    safely(`bölüm ${chapterId}`, async (client) => {
+      const data = await fetchChapterPublicData(client, bookId, chapterId);
+      if (!data || data.chapter?.is_draft || data.book?.is_draft) return null;
+      if (String(data.chapter.book_id) !== String(bookId)) return null;
+      return data;
+    }),
+  ['kitaplab-chapter-v1'],
+  { revalidate: REVALIDATE_SECONDS, tags: ['chapter'] }
+);
+
+export const getTop100FirstPage = unstable_cache(
+  () =>
+    safely('top 100', async (client) => {
+      const { data, error, count } = await client
+        .from('book_list_stats')
+        .select(BOOK_LIST_STATS_SELECT, { count: 'exact' })
+        .order('total_views', { ascending: false })
+        .order('id', { ascending: true })
+        .range(0, 19);
+      if (error) throw error;
+      const books = (data || []).map((book) => normalizeBookStat(book));
+      return { books, hasMore: books.length < Math.min(count || 0, 100) };
+    }),
+  ['kitaplab-top100-v1'],
+  { revalidate: REVALIDATE_SECONDS, tags: ['top100'] }
+);
+
+// Liderlik tablosu ağır bir hesaplama: 5 dakikada bir yenilenir.
+export const getLeaderboard = unstable_cache(
+  () => safely('liderlik tablosu', (client) => computeLeaderboard(client)),
+  ['kitaplab-leaderboard-v1'],
+  { revalidate: 300, tags: ['leaderboard'] }
 );

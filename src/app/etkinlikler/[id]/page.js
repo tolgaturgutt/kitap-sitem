@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, use } from 'react';
+import PageSkeleton from '@/components/PageSkeleton';
 import { supabase } from '@/lib/supabase';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
@@ -33,24 +34,37 @@ export default function EtkinlikDetay({ params }) {
   }, [id]);
 
   async function init() {
-    const {
-      data: { user: currentUser },
-    } = await supabase.auth.getUser();
-    setUser(currentUser);
+    // HIZ: Kullanıcı, admin listesi, etkinlik ve katılımcılar AYNI ANDA çekilir;
+    // katılımcı profilleri tek tek değil tek sorguda gelir.
+    const [
+      { data: { user: currentUser } },
+      { data: adminList },
+      { data: eventData, error: eventError },
+      { data: participantsData, error: participantsError },
+    ] = await Promise.all([
+      supabase.auth.getUser(),
+      supabase.from('announcement_admins').select('user_email'),
+      supabase.from('events').select('*').eq('id', id).single(),
+      supabase
+        .from('event_participants')
+        .select(
+          `
+          *,
+          book:books(id, title, cover_url, user_email),
+          chapter:chapters(id, title, word_count)
+        `
+        )
+        .eq('event_id', id)
+        .eq('status', 'active')
+        .order('submitted_at', { ascending: true }),
+    ]);
 
-    const { data: adminList } = await supabase.from('announcement_admins').select('user_email');
+    setUser(currentUser);
     const emails = adminList?.map((a) => a.user_email.toLowerCase()) || [];
     setAdminEmails(emails);
-
     if (currentUser && emails.includes(currentUser.email.toLowerCase())) {
       setIsAdmin(true);
     }
-
-    const { data: eventData, error: eventError } = await supabase
-      .from('events')
-      .select('*')
-      .eq('id', id)
-      .single();
 
     if (eventError || !eventData) {
       toast.error('Etkinlik bulunamadı!');
@@ -60,37 +74,23 @@ export default function EtkinlikDetay({ params }) {
 
     setEvent(eventData);
 
-    const { data: participantsData, error: participantsError } = await supabase
-      .from('event_participants')
-      .select(
-        `
-        *,
-        book:books(id, title, cover_url, user_email),
-        chapter:chapters(id, title, word_count, content)
-      `
-      )
-      .eq('event_id', id)
-      .eq('status', 'active')
-      .order('submitted_at', { ascending: true });
-
     if (!participantsError && participantsData) {
-      const participantsWithProfiles = await Promise.all(
-        participantsData.map(async (participant) => {
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select('avatar_url, username,role')
-            .eq('email', participant.user_email)
-            .single();
+      const participantEmails = [...new Set(participantsData.map((item) => item.user_email).filter(Boolean))];
+      const { data: profiles } = participantEmails.length
+        ? await supabase.from('profiles').select('avatar_url, username, role, email').in('email', participantEmails)
+        : { data: [] };
+      const profilesByEmail = new Map((profiles || []).map((profile) => [profile.email, profile]));
 
-          return {
-            ...participant,
-            avatar_url: profile?.avatar_url || null,
-            display_username: profile?.username || participant.username,
-            role: profile?.role,
-            is_admin: emails.includes(participant.user_email?.toLowerCase()),
-          };
-        })
-      );
+      const participantsWithProfiles = participantsData.map((participant) => {
+        const profile = profilesByEmail.get(participant.user_email);
+        return {
+          ...participant,
+          avatar_url: profile?.avatar_url || null,
+          display_username: profile?.username || participant.username,
+          role: profile?.role,
+          is_admin: emails.includes(participant.user_email?.toLowerCase()),
+        };
+      });
 
       const championUser = participantsWithProfiles.find((p) => p.is_champion);
 
@@ -377,12 +377,7 @@ export default function EtkinlikDetay({ params }) {
 
   if (loading) {
     return (
-      <div className="py-24 sm:py-40 flex justify-center items-center animate-pulse">
-        <div className="text-4xl sm:text-5xl font-black tracking-tighter">
-          <span className="text-black dark:text-white">Kitap</span>
-          <span className="text-red-600">Lab</span>
-        </div>
-      </div>
+      <PageSkeleton variant="list" />
     );
   }
 

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import PageSkeleton from '@/components/PageSkeleton';
 import ProfileTabs from '@/components/ProfileTabs';
 import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
@@ -80,164 +81,133 @@ export default function YazarProfili() {
 
   useEffect(() => {
     async function load() {
-      let authorImagesReady = Promise.resolve();
-      let authorBannerUrls = { mobile: '', desktop: '' };
-      const { data: { session } } = await supabase.auth.getSession();
+      // HIZ: Birbirinden bağımsız bütün sorgular aynı anda gönderilir
+      // (eskiden ~9 sorgu sırayla bekleniyordu).
+      const [{ data: { session } }, { data: adminList }, { data: p }] = await Promise.all([
+        supabase.auth.getSession(),
+        supabase.from('announcement_admins').select('user_email'),
+        supabase.from('profiles').select('*').eq('username', username).single(),
+      ]);
+
       const user = session?.user || null;
       setCurrentUser(user);
-
-      // Admin listesini çek
-      const { data: adminList } = await supabase.from('announcement_admins').select('user_email');
       const emails = adminList?.map(a => a.user_email) || [];
       setAdminEmails(emails);
+      if (user && emails.includes(user.email)) setIsAdmin(true);
 
-      if (user) {
-        const { data: adminData } = await supabase
-          .from('announcement_admins')
-          .select('*')
-          .eq('user_email', user.email)
-          .maybeSingle();
-        if (adminData) setIsAdmin(true);
+      if (!p) {
+        setLoading(false);
+        return;
       }
 
-      // 1. Profil Sahibini Bul (URL'deki username ile)
-      const { data: p } = await supabase.from('profiles').select('*').eq('username', username).single();
+      // Eğer kendi profilimse yönlendir
+      if (user && user.id === p.id) {
+        router.replace('/profil');
+        return;
+      }
 
-      if (p) {
-        authorBannerUrls = {
-          desktop: p.banner_url || '',
-          mobile: getMobileProfileBannerUrl(p.banner_url || '')
-        };
-        const activeBannerUrl = window.matchMedia('(min-width: 768px)').matches
-          ? authorBannerUrls.desktop
-          : authorBannerUrls.mobile;
-        authorImagesReady = preloadProfileImages([p.avatar_url, activeBannerUrl]);
-        // Eğer kendi profilimse yönlendir
-        if (user && user.id === p.id) {
-          router.replace('/profil');
-          return;
-        }
+      const authorBannerUrls = {
+        desktop: p.banner_url || '',
+        mobile: getMobileProfileBannerUrl(p.banner_url || '')
+      };
+      const activeBannerUrl = window.matchMedia('(min-width: 768px)').matches
+        ? authorBannerUrls.desktop
+        : authorBannerUrls.mobile;
+      // Görseller arka planda yüklenir; sayfa onları beklemez.
+      preloadProfileImages([p.avatar_url, activeBannerUrl]).then(() => setLoadedBannerUrl(authorBannerUrls.desktop));
 
-        setIsOwner(user && (user.id === p.id || user.email === p.email));
-        setAuthor(p);
+      setIsOwner(user && (user.id === p.id || user.email === p.email));
+      setAuthor(p);
 
-       // --- KİTAPLARI ÇEK (ORTAK YAZAR DESTEKLİ) ---
-        let { data: b } = await supabase
+      const oneWeekAgo = new Date(Date.now() - (7 * 24 * 60 * 60 * 1000)).toISOString();
+      const [
+        { data: rawBooks },
+        badgeCounts,
+        { data: authorPanos },
+        { data: trophyData },
+        { data: followersData },
+        { data: followingData },
+      ] = await Promise.all([
+        // --- KİTAPLAR (ORTAK YAZAR DESTEKLİ) ---
+        supabase
           .from('books')
-          // total_comment_count ve total_votes zaten sendeydi, sorguyu genişletiyoruz
           .select('*, total_comment_count, total_votes, chapters(id, views, word_count, is_draft)')
-          // BURASI DEĞİŞTİ: Yazarın kendi eseri VEYA onaylanmış ortağı olduğu eser
           .or(`user_id.eq.${p.id},and(co_author_id.eq.${p.id},co_author_status.eq.accepted)`)
-          .order('created_at', { ascending: false });
-
-        if (b) {
-          b = b.filter(book =>
-            book.chapters &&
-            book.chapters.some(chapter => !chapter.is_draft) &&
-            !book.is_draft
-          );
-
-          // İSTATİSTİKLERİ HESAPLA
-          b = b.map(book => {
-            // ✅ YENİ: Direkt veritabanındaki hazır sayıları kullanıyoruz
-            const totalComments = book.total_comment_count || 0;
-            const totalVotes = book.total_votes || 0;
-
-            // Okunma sayısı bölüm toplamlarından gelmeye devam edebilir (performansı etkilemez)
-            const totalViews = book.chapters
-              .filter(chapter => !chapter.is_draft)
-              .reduce((sum, c) => sum + (c.views || 0), 0);
-
-            return { ...book, totalComments, totalVotes, totalViews };
-          });
-        }
-        setBooks(b || []);
-
-        const badgeCounts = await fetchProfileBadgeCounts(supabase, p.id);
-        setBadgeStats(buildBadgeStats(b || [], badgeCounts));
-
-        // --- PANOLARI ÇEK ---
-        const oneWeekAgo = new Date(Date.now() - (7 * 24 * 60 * 60 * 1000)).toISOString();
-        const { data: authorPanos } = await supabase
+          .order('created_at', { ascending: false }),
+        fetchProfileBadgeCounts(supabase, p.id),
+        // --- PANOLAR (son 1 hafta) ---
+        supabase
           .from('panolar')
           .select('*, books(title, cover_url, is_draft), chapters(id, title, is_draft)')
           .eq('user_email', p.email)
           .gte('created_at', oneWeekAgo)
-          .order('created_at', { ascending: false });
-
-        const publicPanos = authorPanos?.filter(pano =>
-          (!pano.book_id || (pano.books && !pano.books.is_draft)) &&
-          (!pano.chapter_id || (pano.chapters && !pano.chapters.is_draft))
-        );
-
-        const panosWithProfile = publicPanos?.map(pano => ({
-          ...pano,
-          profiles: p
-        })) || [];
-        setPanos(panosWithProfile);
-
-        // ✅ --- KUPALARI ÇEK (ŞAMPİYON OLDUĞU ETKİNLİKLER) ---
-        const { data: trophyData } = await supabase
+          .order('created_at', { ascending: false }),
+        // --- KUPALAR ---
+        supabase
           .from('event_participants')
           .select(`
             id,
             event:events!event_participants_event_id_fkey(id, title, image_url, end_date)
           `)
           .eq('user_email', p.email)
-          .eq('is_champion', true);
-
-        setTrophies(trophyData || []);
-
-        // --- YENİ TAKİP SİSTEMİ (ID ile) ---
-
-        // 1. Bu yazarı kimler takip ediyor? (Followers)
-        const { data: followersData } = await supabase
+          .eq('is_champion', true),
+        // --- TAKİPÇİLER ---
+        supabase
           .from('author_follows')
           .select(`
             follower_id,
             profiles:follower_id ( username, full_name, avatar_url, email, role )
           `)
-          .eq('followed_id', p.id);
-
-        // 2. Bu yazar kimleri takip ediyor? (Following)
-        const { data: followingData } = await supabase
+          .eq('followed_id', p.id),
+        // --- TAKİP ETTİKLERİ ---
+        supabase
           .from('author_follows')
           .select(`
             followed_id,
             profiles:followed_id ( username, full_name, avatar_url, email, role )
           `)
-          .eq('follower_id', p.id);
+          .eq('follower_id', p.id),
+      ]);
 
-        // Veriyi işle ve state'e at
-        const cleanFollowers = followersData?.map(item => ({
-          ...item,
-          username: item.profiles?.username || 'Gizli Kullanıcı',
-          full_name: item.profiles?.full_name,
-          avatar_url: item.profiles?.avatar_url,
-          role: item.profiles?.role,
-          is_admin: emails.includes(item.profiles?.email)
-        })) || [];
+      const b = (rawBooks || [])
+        .filter(book =>
+          book.chapters &&
+          book.chapters.some(chapter => !chapter.is_draft) &&
+          !book.is_draft
+        )
+        .map(book => ({
+          ...book,
+          totalComments: book.total_comment_count || 0,
+          totalVotes: book.total_votes || 0,
+          totalViews: book.chapters
+            .filter(chapter => !chapter.is_draft)
+            .reduce((sum, c) => sum + (c.views || 0), 0),
+        }));
+      setBooks(b);
+      setBadgeStats(buildBadgeStats(b, badgeCounts));
 
-        const cleanFollowing = followingData?.map(item => ({
-          ...item,
-          username: item.profiles?.username || 'Gizli Kullanıcı',
-          full_name: item.profiles?.full_name,
-          avatar_url: item.profiles?.avatar_url,
-          role: item.profiles?.role,
-          is_admin: emails.includes(item.profiles?.email)
-        })) || [];
+      const publicPanos = authorPanos?.filter(pano =>
+        (!pano.book_id || (pano.books && !pano.books.is_draft)) &&
+        (!pano.chapter_id || (pano.chapters && !pano.chapters.is_draft))
+      );
+      setPanos(publicPanos?.map(pano => ({ ...pano, profiles: p })) || []);
+      setTrophies(trophyData || []);
 
-        setFollowersWithProfiles(cleanFollowers);
-        setFollowingWithProfiles(cleanFollowing);
+      const mapFollow = (item) => ({
+        ...item,
+        username: item.profiles?.username || 'Gizli Kullanıcı',
+        full_name: item.profiles?.full_name,
+        avatar_url: item.profiles?.avatar_url,
+        role: item.profiles?.role,
+        is_admin: emails.includes(item.profiles?.email)
+      });
+      setFollowersWithProfiles(followersData?.map(mapFollow) || []);
+      setFollowingWithProfiles(followingData?.map(mapFollow) || []);
 
-        // Ben takip ediyor muyum?
-        if (user) {
-          const amIFollowing = followersData?.some(f => f.follower_id === user.id);
-          setIsFollowing(amIFollowing);
-        }
+      if (user) {
+        setIsFollowing(Boolean(followersData?.some(f => f.follower_id === user.id)));
       }
-      await authorImagesReady;
-      setLoadedBannerUrl(authorBannerUrls.desktop);
+
       setLoading(false);
     }
     load();
@@ -396,12 +366,7 @@ export default function YazarProfili() {
   }
 
   if (loading) return (
-    <div className="py-40 flex justify-center items-center animate-pulse">
-      <div className="text-3xl md:text-5xl font-black tracking-tighter">
-        <span className="text-black dark:text-white">Kitap</span>
-        <span className="text-red-600">Lab</span>
-      </div>
-    </div>
+    <PageSkeleton variant="profile" />
   );
 
   if (!author) return <div className="py-40 text-center font-black">Yazar bulunamadı.</div>;

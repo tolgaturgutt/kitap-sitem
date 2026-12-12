@@ -247,7 +247,7 @@ useEffect(() => {
     else if (pathname.startsWith("/yazar/")) baslik = "Yazar Profili | KitapLab";
     else if (pathname.startsWith("/kategori/")) baslik = "Kategori İncele | KitapLab";
     else if (pathname.startsWith("/kitap/")) {
-      if (pathname.includes("/bolum/")) baslik = "Keyifli Okumalar | KitapLab";
+      if (pathname.includes("/bolum/")) return; // başlık sunucudan (bölüm adı) gelir
       else if (pathname.includes("/bolum-ekle")) baslik = "Yeni Bölüm Ekle | KitapLab";
       else return; // kitap sayfasının başlığı sunucudan (kitap adı) gelir
     }

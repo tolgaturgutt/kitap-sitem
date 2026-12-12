@@ -27,6 +27,10 @@ const nextConfig = {
     ];
   },
   images: {
+    // Daha küçük görseller: önce AVIF, olmazsa WebP. Optimize edilen kapaklar 1 gün
+    // önbellekte kalır (kapak dosya adları her yüklemede değiştiği için güvenli).
+    formats: ['image/avif', 'image/webp'],
+    minimumCacheTTL: 86400,
     dangerouslyAllowSVG: true, // 👈 KRİTİK AYAR: SVG formatına izin ver
     contentDispositionType: 'attachment',
     contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",

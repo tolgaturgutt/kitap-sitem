@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import PageSkeleton from '@/components/PageSkeleton';
 import ProfileTabs from '@/components/ProfileTabs';
 import { supabase } from '@/lib/supabase';
 import Link from 'next/link';
@@ -78,21 +79,65 @@ export default function ProfilSayfasi() {
 
   useEffect(() => {
     async function getData() {
-      // Admin listesini çek
-      const { data: admins } = await supabase
-        .from('announcement_admins')
-        .select('user_email');
-
-      const adminEmailList = admins?.map(a => a.user_email) || [];
-      setAdminEmails(adminEmailList);
-
-      const { data: { user: activeUser } } = await supabase.auth.getUser();
+      // HIZ: Önce oturum (yerelden, beklemeden), sonra bütün sorgular AYNI ANDA.
+      const { data: { session } } = await supabase.auth.getSession();
+      const activeUser = session?.user || null;
       if (!activeUser) return (window.location.href = '/giris');
       setUser(activeUser);
 
-      const { data: profile } = await supabase.from('profiles').select('*').eq('id', activeUser.id).single();
-      const currentUsername = activeUser.user_metadata?.username || activeUser.email.split('@')[0];
+      const [
+        { data: admins },
+        { data: profile },
+        { data: written },
+        badgeCounts,
+        { data: trophyData },
+        { data: followingData },
+        { data: followersData },
+        { data: panos },
+      ] = await Promise.all([
+        supabase.from('announcement_admins').select('user_email'),
+        supabase.from('profiles').select('*').eq('id', activeUser.id).single(),
+        // Sahibi olduğun VEYA onaylanmış ortağı olduğun kitaplar
+        supabase
+          .from('books')
+          .select('*, total_comment_count, total_votes, chapters(id, views, word_count, is_draft)')
+          .or(`user_id.eq.${activeUser.id},and(co_author_id.eq.${activeUser.id},co_author_status.eq.accepted)`)
+          .order('created_at', { ascending: false }),
+        fetchProfileBadgeCounts(supabase, activeUser.id),
+        supabase
+          .from('event_participants')
+          .select(`
+            id,
+            event:events!event_participants_event_id_fkey(id, title, image_url, end_date)
+          `)
+          .eq('user_email', activeUser.email)
+          .eq('is_champion', true),
+        supabase
+          .from('author_follows')
+          .select(`
+            followed_id,
+            profiles:followed_id ( username, full_name, avatar_url, email, role )
+          `)
+          .eq('follower_id', activeUser.id),
+        supabase
+          .from('author_follows')
+          .select(`
+            follower_id,
+            profiles:follower_id ( username, full_name, avatar_url, email, role )
+          `)
+          .eq('followed_id', activeUser.id),
+        supabase
+          .from('panolar')
+          .select('*, books(title, cover_url), chapters(id, title)')
+          .eq('user_email', activeUser.email)
+          .order('created_at', { ascending: false }),
+      ]);
 
+      const adminEmailList = admins?.map(a => a.user_email) || [];
+      setAdminEmails(adminEmailList);
+      if (adminEmailList.includes(activeUser.email)) setIsAdmin(true);
+
+      const currentUsername = activeUser.user_metadata?.username || activeUser.email.split('@')[0];
       setProfileData({
         full_name: profile?.full_name || activeUser.user_metadata?.full_name || '',
         username: profile?.username || currentUsername,
@@ -103,89 +148,30 @@ export default function ProfilSayfasi() {
         role: profile?.role
       });
       const desktopBannerUrl = profile?.banner_url || '';
-      const mobileBannerUrl = getMobileProfileBannerUrl(desktopBannerUrl);
       const activeBannerUrl = window.matchMedia('(min-width: 768px)').matches
         ? desktopBannerUrl
-        : mobileBannerUrl;
-      const profileImagesReady = preloadProfileImages([
-        profile?.avatar_url,
-        activeBannerUrl
-      ]);
+        : getMobileProfileBannerUrl(desktopBannerUrl);
+      // Görseller arka planda yüklenir; sayfa onları beklemez.
+      preloadProfileImages([profile?.avatar_url, activeBannerUrl]).then(() => setLoadedBannerUrl(desktopBannerUrl));
 
-      const { data: adminData } = await supabase
-        .from('announcement_admins')
-        .select('*')
-        .eq('user_email', activeUser.email)
-        .maybeSingle();
+      const mergeStats = (list) => list.map(book => ({
+        ...book,
+        totalViews: book.chapters?.reduce((acc, c) => acc + (c.views || 0), 0) || 0,
+        totalComments: book.total_comment_count || 0,
+        totalVotes: book.total_votes || 0,
+      }));
 
-      if (adminData) setIsAdmin(true);
-
-     // --- KİTAPLARI VE İSTATİSTİK VERİLERİNİ ÇEK (GÜNCELLENDİ) ---
-      const { data: written } = await supabase
-        .from('books')
-        .select('*, total_comment_count, total_votes, chapters(id, views, word_count, is_draft)')
-        // BURASI DEĞİŞTİ: Sahibi olduğun VEYA onaylanmış ortağı olduğun kitaplar
-        .or(`user_id.eq.${activeUser.id},and(co_author_id.eq.${activeUser.id},co_author_status.eq.accepted)`)
-        .order('created_at', { ascending: false });
-
-      // Verileri birleştirme fonksiyonu
-      const mergeStats = (list) => {
-        return list.map(book => {
-          const totalBookViews = book.chapters?.reduce((acc, c) => acc + (c.views || 0), 0) || 0;
-
-          const totalComments = book.total_comment_count || 0;
-          const totalVotes = book.total_votes || 0;
-
-          return { ...book, totalViews: totalBookViews, totalComments, totalVotes };
-        });
-      };
-
-      const badgeCounts = await fetchProfileBadgeCounts(supabase, activeUser.id);
-
-      // YAZDIĞIM KİTAPLARI AYARLA
       if (written) {
         const enrichedWritten = mergeStats(written);
         setMyBooks(enrichedWritten.filter(b => !b.is_draft));
         setMyDrafts(enrichedWritten.filter(b => b.is_draft === true));
-
-        const grandTotal = enrichedWritten.reduce((acc, curr) => acc + curr.totalViews, 0);
-        setTotalViews(grandTotal);
+        setTotalViews(enrichedWritten.reduce((acc, curr) => acc + curr.totalViews, 0));
         setBadgeStats(buildBadgeStats(enrichedWritten, badgeCounts));
       } else {
         setBadgeStats(buildBadgeStats([], badgeCounts));
       }
 
-      // ✅ --- KUPALARI ÇEK (ŞAMPİYON OLDUĞUN ETKİNLİKLER) ---
-      const { data: trophyData } = await supabase
-        .from('event_participants')
-        .select(`
-          id,
-          event:events!event_participants_event_id_fkey(id, title, image_url, end_date)
-        `)
-        .eq('user_email', activeUser.email)
-        .eq('is_champion', true);
-
       setTrophies(trophyData || []);
-
-      // --- YENİ TAKİP SİSTEMİ (Supabase Relations) ---
-
-      // 1. Ben kimleri takip ediyorum? (Following)
-      const { data: followingData } = await supabase
-        .from('author_follows')
-        .select(`
-          followed_id,
-          profiles:followed_id ( username, full_name, avatar_url, email, role )
-        `)
-        .eq('follower_id', activeUser.id);
-
-      // 2. Beni kimler takip ediyor? (Followers)
-      const { data: followersData } = await supabase
-        .from('author_follows')
-        .select(`
-          follower_id,
-          profiles:follower_id ( username, full_name, avatar_url, email, role )
-        `)
-        .eq('followed_id', activeUser.id);
 
       const cleanFollowing = followingData?.map(item => ({
         followed_id: item.followed_id,
@@ -207,27 +193,10 @@ export default function ProfilSayfasi() {
 
       setFollowingWithProfiles(cleanFollowing);
       setFollowedAuthorsCount(cleanFollowing.length);
-
       setFollowersWithProfiles(cleanFollowers);
       setMyFollowersCount(cleanFollowers.length);
 
-      // PANOLAR
-      
-      const { data: panos } = await supabase
-        .from('panolar')
-        .select('*, books(title, cover_url), chapters(id, title)')
-        .eq('user_email', activeUser.email)
-        
-        .order('created_at', { ascending: false });
-
-      const panosWithProfile = panos?.map(p => ({
-        ...p,
-        profiles: profile
-      })) || [];
-
-      setMyPanos(panosWithProfile);
-      await profileImagesReady;
-      setLoadedBannerUrl(desktopBannerUrl);
+      setMyPanos(panos?.map(p => ({ ...p, profiles: profile })) || []);
       setLoading(false);
     }
     getData();
@@ -434,12 +403,7 @@ export default function ProfilSayfasi() {
   }
 
   if (loading) return (
-    <div className="py-40 flex justify-center items-center animate-pulse">
-      <div className="text-3xl md:text-5xl font-black tracking-tighter">
-        <span className="text-black dark:text-white">Kitap</span>
-        <span className="text-red-600">Lab</span>
-      </div>
-    </div>
+    <PageSkeleton variant="profile" />
   );
 
   return (

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import PageSkeleton from '@/components/PageSkeleton';
 import { supabase } from '@/lib/supabase';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
@@ -305,12 +306,7 @@ export default function PanoEkle() {
   }
 
   if (loading) return (
-    <div className="py-40 flex justify-center items-center animate-pulse">
-      <div className="text-5xl font-black tracking-tighter">
-        <span className="text-black dark:text-white">Kitap</span>
-        <span className="text-red-600">Lab</span>
-      </div>
-    </div>
+    <PageSkeleton variant="list" />
   );
 
   if (books.length === 0 && !isAdmin) {

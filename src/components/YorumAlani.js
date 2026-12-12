@@ -103,9 +103,12 @@ export default function YorumAlani({ type, targetId, bookId, paraId = null, para
     }
 
     setComments(sortedData);
-    const badgeCounts = await fetchCommentBadgeCounts(supabase, sortedData);
+    // Rozetler ve beğeniler aynı anda yüklenir.
+    const [badgeCounts] = await Promise.all([
+      fetchCommentBadgeCounts(supabase, sortedData),
+      fetchCommentLikes(sortedData),
+    ]);
     setCommentBadgeCounts(badgeCounts);
-    await fetchCommentLikes(sortedData);
   }, [fetchCommentLikes, includeParagraphs, paraId, paraKey, targetId, type]);
 
   useEffect(() => {
@@ -114,20 +117,23 @@ export default function YorumAlani({ type, targetId, bookId, paraId = null, para
     let cancelled = false;
 
     async function load() {
-      const { data: { user: u } } = await supabase.auth.getUser();
-      if (!cancelled) setUser(u);
+      // HIZ: Yorumlar, kullanıcı yetkilerini beklemeden aynı anda yüklenir.
+      const loadPermissions = async () => {
+        const { data: { user: u } } = await supabase.auth.getUser();
+        if (!cancelled) setUser(u);
+        if (!u) return;
 
-      if (u) {
-        const { data: adminData } = await supabase.from('announcement_admins').select('*').eq('user_email', u.email).maybeSingle();
+        const [{ data: adminData }, bookResult] = await Promise.all([
+          supabase.from('announcement_admins').select('*').eq('user_email', u.email).maybeSingle(),
+          bookId
+            ? supabase.from('books').select('user_email').eq('id', bookId).single()
+            : Promise.resolve({ data: null }),
+        ]);
         if (adminData && !cancelled) setIsAdmin(true);
+        if (bookResult.data && bookResult.data.user_email === u.email && !cancelled) setIsOwner(true);
+      };
 
-        if (bookId) {
-          const { data: book } = await supabase.from('books').select('user_email').eq('id', bookId).single();
-          if (book && book.user_email === u.email && !cancelled) setIsOwner(true);
-        }
-      }
-
-      await fetchComments();
+      await Promise.all([loadPermissions(), fetchComments()]);
     }
 
     load();

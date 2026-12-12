@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import PageSkeleton from '@/components/PageSkeleton';
 import { supabase } from '@/lib/supabase';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
@@ -31,36 +32,33 @@ export default function KitaplarimSayfasi() {
       if (!activeUser) return (window.location.href = '/giris');
       setUser(activeUser);
 
-      // Admin listesi
-      const { data: adminList } = await supabase.from('announcement_admins').select('user_email');
+      // HIZ: Üç sorgu aynı anda.
+      const [{ data: adminList }, { data: written }, { data: follows }] = await Promise.all([
+        supabase.from('announcement_admins').select('user_email'),
+        supabase
+          .from('books')
+          .select('*, total_comment_count, total_votes, chapters(id, title, views, word_count, order_no, is_draft)')
+          .or(`user_id.eq.${activeUser.id},and(co_author_id.eq.${activeUser.id},co_author_status.eq.accepted)`)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('follows')
+          .select(`
+            *, 
+            books!inner(
+              *, 
+              total_comment_count,
+              total_votes, 
+              chapters(id, views),
+              profiles:user_id(username, role, email),
+              co_author:profiles!co_author_id(username, email, role)
+            )
+          `)
+          .eq('user_email', activeUser.email)
+          .eq('books.is_draft', false)
+          .order('created_at', { ascending: false }),
+      ]);
       const emails = adminList?.map(a => a.user_email) || [];
       setAdminEmails(emails);
-
-      // --- 1. KİTAPLARI VE İSTATİSTİKLERİ ÇEK (total_votes EKLENDİ) ---
-      // 👇 ARTIK 'total_votes' SÜTUNUNU DİREKT İSTİYORUZ
-     const { data: written } = await supabase
-        .from('books')
-        .select('*, total_comment_count, total_votes, chapters(id, title, views, word_count, order_no, is_draft)')
-        .or(`user_id.eq.${activeUser.id},and(co_author_id.eq.${activeUser.id},co_author_status.eq.accepted)`)
-        .order('created_at', { ascending: false });
-
-      // --- 2. KÜTÜPHANE KİTAPLARINI ÇEK (total_votes EKLENDİ) ---
-     const { data: follows } = await supabase
-        .from('follows')
-        .select(`
-          *, 
-          books!inner(
-            *, 
-            total_comment_count,
-            total_votes, 
-            chapters(id, views),
-            profiles:user_id(username, role, email),
-            co_author:profiles!co_author_id(username, email, role)
-          )
-        `)
-        .eq('user_email', activeUser.email)
-        .eq('books.is_draft', false)
-        .order('created_at', { ascending: false });
 
       // ❌ SİLİNDİ: const { data: votesData }... (SİTEYİ YAVAŞLATAN KOD GİTTİ)
 
@@ -162,12 +160,7 @@ export default function KitaplarimSayfasi() {
   }
 
   if (loading) return (
-    <div className="py-40 flex justify-center items-center animate-pulse">
-      <div className="text-3xl md:text-5xl font-black tracking-tighter">
-        <span className="text-black dark:text-white">Kitap</span>
-        <span className="text-red-600">Lab</span>
-      </div>
-    </div>
+    <PageSkeleton variant="grid" />
   );
 
   const getCurrentBooks = () => {

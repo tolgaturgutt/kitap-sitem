@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import PageSkeleton from '@/components/PageSkeleton';
 import { supabase } from '@/lib/supabase';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -34,30 +35,28 @@ export default function KutuphanePage() {
 
       setUser(currentUser);
 
-      // Admin listesi
-      const { data: adminList } = await supabase.from('announcement_admins').select('user_email');
+      // HIZ: Sorgular aynı anda; yorum/beğeni sayıları kitapta hazır tutulan
+      // sayaçlardan okunur (eskiden sitedeki TÜM yorumlar indiriliyordu).
+      const [{ data: adminList }, { data: follows }] = await Promise.all([
+        supabase.from('announcement_admins').select('user_email'),
+        supabase
+          .from('follows')
+          .select(`
+            *, 
+            books!inner(
+              *, 
+              total_comment_count,
+              total_votes,
+              chapters(id, views),
+              profiles:user_id(username, role, email)
+            )
+          `)
+          .eq('user_email', currentUser.email)
+          .eq('books.is_draft', false)
+          .order('created_at', { ascending: false }),
+      ]);
       const emails = adminList?.map(a => a.user_email) || [];
       setAdminEmails(emails);
-
-      // Kütüphane kitaplarını çek
-      // ✅ GÜNCELLEME: Kitabın yazarını (profiles:user_id) ile bağlıyoruz.
-      // Böylece yazar adını değiştirdiğinde kütüphanede de güncel görünür.
-      const { data: follows } = await supabase
-        .from('follows')
-        .select(`
-          *, 
-          books!inner(
-            *, 
-            chapters(id, views, chapter_votes(chapter_id)),
-            profiles:user_id(username, role, email)
-          )
-        `)
-        .eq('user_email', currentUser.email)
-        .eq('books.is_draft', false)
-        .order('created_at', { ascending: false });
-
-      // Yorumları çek
-      const { data: allComments } = await supabase.from('comments').select('book_id');
 
       if (follows) {
         const booksWithStats = follows.map(follow => {
@@ -70,9 +69,8 @@ export default function KutuphanePage() {
           const ownerEmail = profile?.email || book.user_email;
 
           const totalViews = book.chapters?.reduce((sum, c) => sum + (c.views || 0), 0) || 0;
-          const chapterIds = book.chapters?.map(c => c.id) || [];
-          const totalVotes = book.chapters?.reduce((sum, c) => sum + (c.chapter_votes?.length || 0), 0) || 0;
-          const totalComments = allComments?.filter(c => c.book_id === book.id).length || 0;
+          const totalVotes = book.total_votes || 0;
+          const totalComments = book.total_comment_count || 0;
 
           return {
             ...book,
@@ -111,14 +109,7 @@ export default function KutuphanePage() {
   }
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-3xl md:text-5xl font-black tracking-tighter animate-pulse">
-          <span className="text-black dark:text-white">Kitap</span>
-          <span className="text-red-600">Lab</span>
-        </div>
-      </div>
-    );
+    return <PageSkeleton variant="grid" />;
   }
 
   return (
