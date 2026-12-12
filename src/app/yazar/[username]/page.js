@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import ProfileTabs from '@/components/ProfileTabs';
 import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import Link from 'next/link';
@@ -421,7 +422,7 @@ export default function YazarProfili() {
 
       <div className="max-w-6xl mx-auto">
         {/* HEADER */}
-        <header className={`relative mb-8 overflow-hidden rounded-3xl border shadow-sm md:mb-12 md:rounded-[4rem] dark:border-white/5 ${author.banner_url ? 'bg-zinc-950' : 'bg-gradient-to-br from-red-700 via-red-600 to-black'}`}>
+        <header className={`relative mb-8 grid overflow-hidden rounded-3xl border shadow-sm md:mb-12 md:rounded-[4rem] dark:border-white/5 ${author.banner_url ? 'bg-zinc-950' : 'bg-gradient-to-br from-red-700 via-red-600 to-black'}`}>
           <div className="absolute inset-0 overflow-hidden">
             {author.banner_url && (
               <picture className="absolute inset-0 block">
@@ -437,13 +438,18 @@ export default function YazarProfili() {
                 />
               </picture>
             )}
-            <div className="absolute inset-0 bg-gradient-to-b from-black/5 via-black/20 to-black/80" />
+            <div className="absolute inset-0 bg-gradient-to-b from-black/0 via-black/15 to-black/85" />
           </div>
 
-          <div className="relative h-36 md:h-52" />
-          <div className="relative p-6 pt-0 text-white md:p-10 md:pt-0">
+          {/* Kapak, düzenleyicide seçilen oranla birebir gösterilir: mobilde 1080x1300, masaüstünde 16:9 */}
+          {author.banner_url ? (
+            <div aria-hidden="true" className="pointer-events-none aspect-[1080/1300] w-full [grid-area:1/1] md:aspect-video" />
+          ) : (
+            <div className="relative h-36 md:h-52" />
+          )}
+          <div className={`relative p-6 text-white md:p-10 ${author.banner_url ? 'self-end pt-24 [grid-area:1/1] md:pt-24' : 'pt-0 md:pt-0'}`}>
           <div className="flex flex-col items-center gap-5 md:gap-6">
-            <div className="relative z-10 -mt-12 md:-mt-16 w-24 h-24 md:w-32 md:h-32 bg-gray-100 dark:bg-zinc-900 rounded-2xl md:rounded-[2.5rem] border-4 border-white dark:border-zinc-950 shadow-xl overflow-hidden flex items-center justify-center font-black text-2xl md:text-3xl shrink-0 mx-auto">
+            <div className={`relative z-10 ${author.banner_url ? '' : '-mt-12 md:-mt-16'} w-24 h-24 md:w-32 md:h-32 bg-gray-100 dark:bg-zinc-900 rounded-2xl md:rounded-[2.5rem] border-4 border-white dark:border-zinc-950 shadow-xl overflow-hidden flex items-center justify-center font-black text-2xl md:text-3xl shrink-0 mx-auto`}>
               {author.avatar_url ? <img src={author.avatar_url} loading="eager" fetchPriority="high" decoding="async" className="w-full h-full object-cover" alt="" /> : author.username[0].toUpperCase()}
             </div>
 
@@ -561,14 +567,11 @@ export default function YazarProfili() {
           />
         )}
 
-        <div className="flex gap-4 md:gap-8 mb-6 md:mb-8 border-b dark:border-white/5 pb-4 overflow-x-auto">
-          {['eserler', 'panolar', 'alıntılar', 'rozetler', 'kupalar', 'hakkında'].map(t => (
-            <button key={t} onClick={() => setActiveTab(t)} className={`text-[9px] md:text-[10px] font-black uppercase tracking-widest transition-all relative whitespace-nowrap ${activeTab === t ? 'text-red-600' : 'text-gray-400'}`}>
-              {t}
-              {activeTab === t && <div className="absolute -bottom-4 left-0 right-0 h-[2px] bg-red-600" />}
-            </button>
-          ))}
-        </div>
+        <ProfileTabs
+          tabs={['eserler', 'panolar', 'alıntılar', 'rozetler', 'kupalar', 'hakkında']}
+          active={activeTab}
+          onChange={setActiveTab}
+        />
 
         <div className="min-h-[300px]">
           {activeTab === 'rozetler' ? (

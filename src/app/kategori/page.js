@@ -1,96 +1,76 @@
-'use client';
-
-import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import {
-  getCachedCategories,
-  getCachedCategoriesSnapshot,
-} from '@/lib/categoryCache';
+import { getCategories } from '@/lib/serverData';
+import NavIcon from '@/components/NavIcon';
 
-export default function KategoriPage() {
-  const initialCategories = getCachedCategoriesSnapshot();
-  const [categories, setCategories] = useState(initialCategories || []);
-  const [loading, setLoading] = useState(!initialCategories);
+export const metadata = {
+  title: 'Keşfet: Kategoriler | KitapLab',
+  description: 'KitapLab’daki tüm türleri keşfet, favori türünü bul.',
+};
 
-  useEffect(() => {
-    async function fetchCategories() {
-      try {
-        setCategories(await getCachedCategories());
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchCategories();
-  }, []);
+const GRADIENTS = [
+  'from-rose-600/90',
+  'from-violet-600/90',
+  'from-sky-600/90',
+  'from-emerald-600/90',
+  'from-amber-500/90',
+  'from-indigo-600/90',
+  'from-pink-600/90',
+  'from-teal-600/90',
+];
 
-  if (loading) {
-    return (
-      <div className="min-h-screen py-40 flex justify-center items-center animate-pulse bg-[#fafafa] dark:bg-black">
-        <div className="text-5xl font-black tracking-tighter">
-          <span className="text-black dark:text-white">Kitap</span>
-          <span className="text-red-600">Lab</span>
-        </div>
-      </div>
-    );
-  }
+// Kategoriler sunucuda hazırlanır; sayfa tarayıcıda hiç veri beklemez.
+export default async function KategoriPage() {
+  const categories = (await getCategories()) || [];
 
   return (
-    <div className="min-h-screen py-8 md:py-16 px-4 md:px-6 lg:px-16 bg-[#fafafa] dark:bg-black">
-      <div className="max-w-7xl mx-auto">
-        
-        {/* 🔴 BAŞLIK */}
-        <div className="mb-12">
-          <h1 className="text-4xl md:text-6xl font-black uppercase tracking-tighter dark:text-white mb-3">
-            Kategoriler
-          </h1>
-          <p className="text-sm md:text-base text-gray-500 dark:text-gray-400 font-medium">
-            Tüm kategorileri keşfet, favori türünü bul
-          </p>
+    <div data-kl className="mx-auto max-w-[1400px] px-4 pb-16 md:px-6 lg:px-8">
+      <div className="mb-8 pt-2">
+        <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-red-500">
+          <NavIcon name="category" className="h-3.5 w-3.5" strokeWidth={2} />
+          Keşfet
+        </p>
+        <h1 className="font-display text-3xl font-extrabold tracking-tight text-gray-900 dark:text-white md:text-5xl">
+          Ne okumak istersin?
+        </h1>
+        <p className="mt-2 text-[15px] text-gray-500 dark:text-gray-400">Bir tür seç, sana göre hikayeleri bul.</p>
+      </div>
+
+      {categories.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-[color:var(--kl-border)] px-6 py-20 text-center">
+          <NavIcon name="category" className="mx-auto mb-3 h-10 w-10 text-gray-300 dark:text-gray-700" />
+          <p className="font-semibold text-gray-500">Kategoriler şu an yüklenemedi</p>
         </div>
-
-        {/* 🔴 KATEGORİ KARTLARI */}
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-5">
-          {categories.map((category) => (
-            <Link 
-              key={category.id} 
+      ) : (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:gap-4 lg:grid-cols-4 xl:grid-cols-5">
+          {categories.map((category, index) => (
+            <Link
+              key={category.id}
               href={`/kategori/${category.slug}`}
-              className="group relative aspect-[4/3] rounded-2xl md:rounded-3xl overflow-hidden border dark:border-white/10 hover:border-red-600 transition-all duration-300 shadow-lg hover:shadow-2xl hover:-translate-y-1"
+              className="group relative aspect-[4/3] overflow-hidden rounded-2xl bg-gray-200 ring-1 ring-[color:var(--kl-border)] transition-transform duration-500 ease-smooth hover:-translate-y-1 dark:bg-white/5 md:rounded-3xl"
             >
-              {/* 🖼️ ARKA PLAN GÖRSELI (GÜNCELLENDİ) */}
-              <div className="absolute inset-0">
-                <Image 
-                  src={category.image_url} 
-                  alt={category.name}
-                  fill // Resmi kutuya tam sığdırır
-                  className="object-cover group-hover:scale-110 transition-transform duration-700"
-                  sizes="(max-width: 768px) 50vw, (max-width: 1200px) 33vw, 25vw" // Telefondaysa küçük, PC'de büyük yükle emri
+              {category.image_url && (
+                <Image
+                  src={category.image_url}
+                  alt=""
+                  fill
+                  sizes="(max-width: 768px) 50vw, (max-width: 1200px) 33vw, 20vw"
+                  className="object-cover transition-transform duration-700 ease-smooth group-hover:scale-110"
                 />
-                {/* Gradient overlay */}
-                <div className="absolute inset-0 bg-gradient-to-t from-black via-black/50 to-transparent z-10" />
-              </div>
-
-              {/* 📝 KATEGORİ ADI */}
-              <div className="absolute inset-0 flex items-end p-4 md:p-6 z-20">
-                <h2 className="text-lg md:text-2xl font-black text-white uppercase tracking-tight group-hover:text-red-500 transition-colors drop-shadow-lg">
+              )}
+              <div className={`absolute inset-0 bg-gradient-to-t ${GRADIENTS[index % GRADIENTS.length]} via-black/30 to-transparent opacity-90 transition-opacity group-hover:opacity-100`} />
+              <div className="absolute inset-0 flex items-end justify-between gap-2 p-4 md:p-5">
+                <h2 className="font-display text-lg font-extrabold leading-tight text-white drop-shadow-lg md:text-2xl">
                   {category.name}
                 </h2>
+                <span className="flex h-8 w-8 shrink-0 translate-x-2 items-center justify-center rounded-full bg-white/20 text-white opacity-0 backdrop-blur-md transition-all duration-300 group-hover:translate-x-0 group-hover:opacity-100">
+                  <NavIcon name="arrowRight" className="h-4 w-4" />
+                </span>
               </div>
             </Link>
           ))}
         </div>
-
-        {/* 🔴 BOŞ DURUM */}
-        {categories.length === 0 && (
-          <div className="text-center py-20">
-            <div className="text-6xl mb-4">📚</div>
-            <p className="text-xl font-bold text-gray-400">
-              Henüz kategori eklenmemiş
-            </p>
-          </div>
-        )}
-
-      </div>
+      )}
     </div>
   );
 }

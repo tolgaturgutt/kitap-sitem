@@ -2,6 +2,192 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ========================================
+   KİTAPLAB TASARIM SİSTEMİ (yeni arayüz)
+   ======================================== */
+
+:root {
+  --kl-bg: #f5f5f7;
+  --kl-surface: #ffffff;
+  --kl-surface-2: #eeeef2;
+  --kl-border: rgba(23, 23, 29, 0.08);
+  --kl-ink: #17171d;
+  --kl-muted: #6c6c7d;
+  --kl-brand: #e8202f;
+  --kl-nav-h: 64px;
+  --kl-sidebar-w: 248px;
+  color-scheme: light;
+}
+
+.dark {
+  --kl-bg: #09090c;
+  --kl-surface: #131318;
+  --kl-surface-2: #1b1b22;
+  --kl-border: rgba(255, 255, 255, 0.07);
+  --kl-ink: #f2f2f5;
+  --kl-muted: #9393a3;
+  color-scheme: dark;
+}
+
+@layer base {
+  body {
+    background-color: var(--kl-bg);
+    color: var(--kl-ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  ::selection {
+    background: rgba(232, 32, 47, 0.28);
+    color: inherit;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--kl-brand);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  input:focus-visible,
+  textarea:focus-visible,
+  [contenteditable]:focus-visible {
+    outline: none;
+  }
+
+  /* İnce, sayfaya uyumlu kaydırma çubuğu (masaüstü) */
+  @media (hover: hover) and (pointer: fine) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(147, 147, 163, 0.3) transparent;
+    }
+    *::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
+    *::-webkit-scrollbar-thumb {
+      background: rgba(147, 147, 163, 0.25);
+      border-radius: 999px;
+      border: 3px solid transparent;
+      background-clip: padding-box;
+    }
+    *::-webkit-scrollbar-thumb:hover {
+      background-color: rgba(147, 147, 163, 0.45);
+    }
+  }
+}
+
+/* Eski sayfalarda sabit yazılmış arka planları yeni zemine bağla */
+.bg-\[\#fafafa\] {
+  background-color: var(--kl-bg) !important;
+}
+.dark .dark\:bg-\[\#080808\] {
+  background-color: var(--kl-bg) !important;
+}
+.dark .dark\:bg-\[\#0a0a0a\],
+.dark .dark\:bg-\[\#0f0f0f\],
+.dark .dark\:bg-\[\#141414\],
+.dark .dark\:bg-\[\#1a1a1a\] {
+  background-color: var(--kl-surface) !important;
+}
+
+/* Eski sayfalardaki "font-black uppercase" başlıklar: uygulama yazı tipiyle */
+h1.font-black,
+h2.font-black,
+h3.font-black {
+  font-family: var(--font-display), var(--font-sans), system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+@layer components {
+  /* Kart yüzeyi */
+  .kl-card {
+    background: var(--kl-surface);
+    border: 1px solid var(--kl-border);
+    border-radius: 1.25rem;
+  }
+
+  /* Bölüm başlıkları */
+  .kl-eyebrow {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--kl-brand);
+  }
+
+  /* Yükleniyor iskeleti */
+  .kl-skeleton {
+    background: linear-gradient(
+      100deg,
+      rgba(147, 147, 163, 0.08) 30%,
+      rgba(147, 147, 163, 0.16) 50%,
+      rgba(147, 147, 163, 0.08) 70%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.6s linear infinite;
+  }
+
+  /* Cam efektli yüzey (nav barlar) */
+  .kl-glass {
+    background: color-mix(in srgb, var(--kl-bg) 78%, transparent);
+    -webkit-backdrop-filter: saturate(180%) blur(18px);
+    backdrop-filter: saturate(180%) blur(18px);
+  }
+
+  /* Basınca hafif küçülme: dokunmatik geri bildirim */
+  .kl-press {
+    transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .kl-press:active {
+    transform: scale(0.96);
+  }
+}
+
+/* Sayfa geçişi
+   "backwards" kullanılıyor: animasyon bitince transform tamamen kalkar,
+   böylece sayfa içindeki position:fixed modallar bozulmaz. */
+.kl-page {
+  animation: page-in 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Üstteki ince yükleme çizgisi */
+.kl-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 2px;
+  z-index: 100000;
+  background: linear-gradient(90deg, #ff8a3d, var(--kl-brand), #ff3d81);
+  box-shadow: 0 0 12px rgba(232, 32, 47, 0.6);
+  transform-origin: left center;
+  pointer-events: none;
+  transition: transform 400ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease;
+}
+
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Hareket hassasiyeti olanlar için animasyonları kapat */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* Kaydırma çubuğunu tamamen gizle */
 .scrollbar-hide::-webkit-scrollbar {
     display: none;
@@ -27,67 +213,67 @@
   
   @media (max-width: 768px) {
     /* 1. Mobilde devasa yuvarlak köşeleri dizginle */
-    .rounded-\[4rem\] {
+    .rounded-\[4rem\]:where(:not([data-kl] *)) {
       border-radius: 2rem !important;
     }
-    .rounded-\[3rem\] {
+    .rounded-\[3rem\]:where(:not([data-kl] *)) {
       border-radius: 1.5rem !important;
     }
-    .rounded-\[2\.8rem\] {
+    .rounded-\[2\.8rem\]:where(:not([data-kl] *)) {
       border-radius: 1.2rem !important;
     }
-    .rounded-\[2\.5rem\] {
+    .rounded-\[2\.5rem\]:where(:not([data-kl] *)) {
       border-radius: 1rem !important;
     }
 
     /* 2. Mobildeki çok geniş boşlukları (p-10 gibi) otomatik daralt */
-    .p-16 {
+    .p-16:where(:not([data-kl] *)) {
       padding: 1.5rem !important;
     }
-    .p-10 {
+    .p-10:where(:not([data-kl] *)) {
       padding: 1.5rem !important;
     }
-    .p-8 {
+    .p-8:where(:not([data-kl] *)) {
       padding: 1.25rem !important;
     }
     
     /* 3. Mobilde devasa gapleri küçült */
-    .gap-10 {
+    .gap-10:where(:not([data-kl] *)) {
       gap: 1.5rem !important;
     }
-    .gap-8 {
+    .gap-8:where(:not([data-kl] *)) {
       gap: 1.25rem !important;
     }
-    .gap-6 {
+    .gap-6:where(:not([data-kl] *)) {
       gap: 1rem !important;
     }
 
     /* 4. Başlıkların mobilde ekrandan taşmasını engelle */
-    .text-6xl {
+    .text-6xl:where(:not([data-kl] *)) {
       font-size: 2rem !important; /* 32px */
       line-height: 2.25rem !important;
     }
-    .text-5xl {
+    .text-5xl:where(:not([data-kl] *)) {
       font-size: 1.875rem !important; /* 30px */
       line-height: 2.125rem !important;
     }
-    .text-4xl {
+    .text-4xl:where(:not([data-kl] *)) {
       font-size: 1.875rem !important; /* 30px */
       line-height: 2.25rem !important;
     }
-    .text-3xl {
+    .text-3xl:where(:not([data-kl] *)) {
       font-size: 1.5rem !important; /* 24px */
       line-height: 2rem !important;
     }
-    .text-2xl {
+    .text-2xl:where(:not([data-kl] *)) {
       font-size: 1.25rem !important; /* 20px */
       line-height: 1.75rem !important;
     }
 
     /* 5. Çok küçük text'leri okunabilir yap */
-    .text-\[8px\],
-    .text-\[9px\],
-    .text-\[10px\] {
+    .text-\[8px\]:where(:not([data-kl] *)),
+    .text-\[9px\]:where(:not([data-kl] *)),
+    .text-\[10px\]:where(:not([data-kl] *)) {
       font-size: 0.75rem !important; /* 12px - minimum okunabilir */
     }
   }
@@ -98,7 +284,7 @@
   
   @media (max-width: 768px) {
     /* Tüm modal container'ları mobilde tam ekran yap */
-    .fixed.inset-0 > div[class*="max-w"]:not([data-quote-modal]) {
+    .fixed.inset-0 > div[class*="max-w"]:not([data-quote-modal]):where(:not([data-kl] *)) {
       max-width: 100% !important;
       width: 100% !important;
       height: 100% !important;
@@ -108,7 +294,7 @@
     }
 
     /* Alıntı modalı mobilde pano kartı gibi ortada ve oval kalır. */
-    .fixed.inset-0 > div[class*="max-w"][data-quote-modal] {
+    .fixed.inset-0 > div[class*="max-w"][data-quote-modal]:where(:not([data-kl] *)) {
       width: calc(100vw - 1rem) !important;
       max-width: 42rem !important;
       height: min(90dvh, 800px) !important;
@@ -119,12 +305,12 @@
     }
 
     /* Modal içindeki flex layout'ları alt alta getir */
-    .fixed.inset-0 .flex.md\:flex-row {
+    .fixed.inset-0 .flex.md\:flex-row:where(:not([data-kl] *)) {
       flex-direction: column !important;
     }
 
     /* Modal içindeki resimleri küçült */
-    .fixed.inset-0 img {
+    .fixed.inset-0 img:where(:not([data-kl] *)) {
       max-height: 40vh !important;
     }
   }
@@ -135,22 +321,22 @@
   
   @media (max-width: 768px) {
     /* Tüm butonları minimum 44x44px yap (Apple guideline) */
-    button,
-    a.inline-flex,
-    .btn {
+    button:where(:not([data-kl] *)),
+    a.inline-flex:where(:not([data-kl] *)),
+    .btn:where(:not([data-kl] *)) {
       min-height: 44px !important;
       min-width: 44px !important;
     }
 
     /* Kapatma butonlarını daha büyük yap */
-    .fixed.inset-0 button[class*="absolute"] {
+    .fixed.inset-0 button[class*="absolute"]:where(:not([data-kl] *)) {
       width: 3rem !important;
       height: 3rem !important;
       font-size: 1.5rem !important;
     }
 
     /* Scroll butonlarını mobilde görünür yap */
-    .group .opacity-0 {
+    .group .opacity-0:where(:not([data-kl] *)) {
       opacity: 1 !important;
     }
   }
@@ -161,7 +347,7 @@
   
   @media (max-width: 768px) {
     /* Smooth scroll ve momentum */
-    .overflow-x-auto {
+    .overflow-x-auto:where(:not([data-kl] *)) {
       -webkit-overflow-scrolling: touch;
       scroll-snap-type: x mandatory;
       scroll-padding: 1rem;
@@ -169,19 +355,19 @@
     }
 
     /* Carousel item'ları mobilde daha büyük */
-    .flex-none.w-32 {
+    .flex-none.w-32:where(:not([data-kl] *)) {
       width: 9rem !important; /* 144px */
     }
-    .flex-none.w-36 {
+    .flex-none.w-36:where(:not([data-kl] *)) {
       width: 10rem !important; /* 160px */
     }
-    .flex-none.w-40 {
+    .flex-none.w-40:where(:not([data-kl] *)) {
       width: 11rem !important; /* 176px */
     }
-    .flex-none.w-44 {
+    .flex-none.w-44:where(:not([data-kl] *)) {
       width: 12rem !important; /* 192px */
     }
-    .flex-none.w-48 {
+    .flex-none.w-48:where(:not([data-kl] *)) {
       width: 13rem !important; /* 208px */
     }
   }
@@ -192,13 +378,13 @@
   
   @media (max-width: 768px) {
     /* Resimlerin taşmasını engelle */
-    img {
+    img:where(:not([data-kl] *)) {
       max-width: 100%;
       height: auto;
     }
 
     /* Aspect ratio koruması */
-    .aspect-\[2\/3\] {
+    .aspect-\[2\/3\]:where(:not([data-kl] *)) {
       aspect-ratio: 2/3;
     }
   }
@@ -209,8 +395,8 @@
   
   @media (max-width: 768px) {
     /* Yan yana olan şeyleri alt alta getir */
-    .flex.items-center.gap-6,
-    .flex.justify-between.gap-6 {
+    .flex.items-center.gap-6:where(:not([data-kl] *)),
+    .flex.justify-between.gap-6:where(:not([data-kl] *)) {
       flex-direction: column !important;
       align-items: flex-start !important;
       gap: 1rem !important;
@@ -656,4 +842,10 @@ body {
 
 .picture-book-page .chapter-reader-content img[data-deferred-src]:not([data-image-loaded="true"]) {
   width: 100%;
+}
+
+/* Ana sayfa vitrini: hikaye tarzı ilerleme çubuğu */
+@keyframes kl-hero-progress {
+  from { width: 0%; }
+  to { width: 100%; }
 }

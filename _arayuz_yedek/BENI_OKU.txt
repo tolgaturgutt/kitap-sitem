@@ -1,0 +1,3 @@
+Bu klasor, 12 Aralik 2026 arayuz yenilemesinden onceki dosyalarin yedegidir.
+Eski arayuze donmek icin GERI_AL.bat dosyasina cift tikla.
+Yeni arayuzu begendiysen bu klasoru silebilirsin.

@@ -1,22 +1,19 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import NextLink from 'next/link';
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import NavIcon from '@/components/NavIcon';
-
-function Link(props) {
-  return <NextLink prefetch={false} {...props} />;
-}
+import { MAIN_NAV, CREATE_ITEMS, CREATE_TONES, isNavActive } from '@/lib/navigation';
+import { pushBackHandler } from '@/lib/backHandler';
 
 export default function MobileNav() {
   const pathname = usePathname();
   const [showPlusMenu, setShowPlusMenu] = useState(false);
-
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
   const viewportBaselineRef = useRef(0);
 
-  /* ---------------- PLATFORM TESPİT ---------------- */
+  /* ---------------- KLAVYE TESPİTİ ---------------- */
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
@@ -67,168 +64,112 @@ export default function MobileNav() {
     };
   }, []);
 
-  const isActive = (path) => pathname === path;
+  // Android geri tuşu açık paneli kapatsın.
+  useEffect(() => {
+    if (!showPlusMenu) return;
+    return pushBackHandler(() => setShowPlusMenu(false));
+  }, [showPlusMenu]);
 
-  /* ---------------- INSET HESAPLARI ---------------- */
-  const bottomInset = 'env(safe-area-inset-bottom)';
+  const closeMenu = () => setShowPlusMenu(false);
 
+  const [left, right] = [MAIN_NAV.slice(0, 2), MAIN_NAV.slice(2)];
 
-  const plusMenuBottom = 'calc(72px + env(safe-area-inset-bottom))';
-
-return (
-    <>
-      {/* PLUS MENÜ */}
-      {showPlusMenu && !isKeyboardOpen && (
-        <div
-          className="fixed inset-0 z-[90] md:hidden"
-          onClick={() => setShowPlusMenu(false)}
+  const renderTab = (item) => {
+    const active = isNavActive(pathname, item.href);
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        onClick={closeMenu}
+        aria-current={active ? 'page' : undefined}
+        className={`kl-press group relative flex h-14 flex-1 flex-col items-center justify-center gap-1 transition-colors ${
+          active ? 'text-red-600' : 'text-gray-500 dark:text-gray-400'
+        }`}
+      >
+        <span
+          className={`flex h-8 w-14 items-center justify-center rounded-full transition-all duration-300 ease-smooth ${
+            active ? 'bg-red-600/10 dark:bg-red-500/15' : 'bg-transparent'
+          }`}
         >
+          <NavIcon name={item.icon} className="h-[22px] w-[22px]" strokeWidth={active ? 2.1 : 1.8} />
+        </span>
+        <span className={`whitespace-nowrap text-[11px] leading-none ${active ? 'font-semibold' : 'font-medium'}`}>
+          {item.shortLabel}
+        </span>
+      </Link>
+    );
+  };
+
+  return (
+    <>
+      {/* OLUŞTUR PANELİ */}
+      {showPlusMenu && !isKeyboardOpen && (
+        <div data-kl className="fixed inset-0 z-[90] lg:hidden" onClick={closeMenu}>
+          <div className="animate-fade-in absolute inset-0 bg-black/40 backdrop-blur-[2px]" />
           <div
-            className="absolute left-1/2 -translate-x-1/2 w-[224px] bg-white dark:bg-[#141414] rounded-3xl shadow-2xl border border-black/5 dark:border-white/10 overflow-hidden animate-in slide-in-from-bottom-2 duration-200"
-            style={{ bottom: plusMenuBottom, WebkitTextSizeAdjust: '100%' }}
+            role="dialog"
+            aria-label="Oluştur"
+            className="animate-sheet-up absolute inset-x-3 rounded-3xl border border-[color:var(--kl-border)] bg-[color:var(--kl-surface)] p-2 shadow-2xl"
+            style={{ bottom: 'calc(80px + env(safe-area-inset-bottom))', WebkitTextSizeAdjust: '100%' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="p-2 space-y-1.5">
+            <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-gray-400">Ne oluşturmak istersin?</p>
+            {CREATE_ITEMS.map((item, index) => (
               <Link
-                href="/alinti-ekle"
-                onClick={() => setShowPlusMenu(false)}
-                className="flex items-center gap-3 p-3 rounded-2xl bg-red-50 dark:bg-red-950/25 hover:bg-red-100 dark:hover:bg-red-950/40 transition-all"
+                key={item.href}
+                href={item.href}
+                onClick={closeMenu}
+                className="animate-sheet-up flex items-center gap-3 rounded-2xl p-2.5 transition-colors active:bg-gray-100 dark:active:bg-white/5"
+                style={{ animationDelay: `${40 + index * 30}ms` }}
               >
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-red-600 text-lg font-black text-white">
-                  “
+                <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${CREATE_TONES[item.tone]}`}>
+                  <NavIcon name={item.icon} className="h-5 w-5" />
                 </span>
-                <p className="font-black text-[11px] whitespace-nowrap text-gray-800 dark:text-white">Alıntı Paylaş</p>
-              </Link>
-
-              <Link
-                href="/pano-ekle"
-                onClick={() => setShowPlusMenu(false)}
-                className="flex items-center gap-3 p-3 rounded-2xl bg-gray-50 dark:bg-white/5 hover:bg-red-50 dark:hover:bg-red-950/30 transition-all"
-              >
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-red-100 text-red-600 dark:bg-red-950/50">
-                  <NavIcon name="pin" className="h-[17px] w-[17px]" />
-                </span>
-                <p className="font-black text-[11px] whitespace-nowrap text-gray-800 dark:text-white">Pano Oluştur</p>
-              </Link>
-
-              <Link
-                href="/kitap-ekle"
-                onClick={() => setShowPlusMenu(false)}
-                className="flex items-center gap-3 p-3 rounded-2xl bg-gray-50 dark:bg-white/5 hover:bg-red-50 dark:hover:bg-red-950/30 transition-all"
-              >
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-red-100 text-red-600 dark:bg-red-950/50">
-                  <NavIcon name="write" className="h-[17px] w-[17px]" />
-                </span>
-                <p className="font-black text-[11px] whitespace-nowrap text-gray-800 dark:text-white">Kitap Yaz</p>
-              </Link>
-
-              <Link
-                href="/kitap-ekle?tur=sesli"
-                onClick={() => setShowPlusMenu(false)}
-                className="flex items-center gap-3 p-3 rounded-2xl bg-amber-50 dark:bg-amber-500/10 hover:bg-amber-100 dark:hover:bg-amber-500/15 transition-all"
-              >
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-400 text-black">
-                  🎙️
-                </span>
-                <span className="min-w-0">
-                  <span className="flex items-center gap-2">
-                    <span className="font-black text-[11px] whitespace-nowrap text-gray-800 dark:text-white">Sesli Kitap Ekle</span>
-                    <span className="rounded-full bg-amber-400 px-1.5 py-0.5 text-[6px] font-black uppercase text-black">Premium</span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-2 text-[15px] font-semibold text-gray-900 dark:text-white">
+                    {item.label}
+                    {item.badge && (
+                      <span className="rounded-full bg-amber-400 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-black">
+                        {item.badge}
+                      </span>
+                    )}
                   </span>
+                  <span className="block truncate text-[13px] text-gray-500">{item.description}</span>
                 </span>
+                <NavIcon name="chevronRight" className="h-4 w-4 text-gray-300 dark:text-gray-600" />
               </Link>
-
-              <Link
-                href="/kitap-ekle?tur=resimli"
-                onClick={() => setShowPlusMenu(false)}
-                className="flex items-center gap-3 p-3 rounded-2xl bg-purple-50 dark:bg-purple-500/10 hover:bg-purple-100 dark:hover:bg-purple-500/15 transition-all"
-              >
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-purple-600 text-white">
-                  🖼️
-                </span>
-                <span className="min-w-0">
-                  <span className="flex items-center gap-2">
-                    <span className="font-black text-[11px] whitespace-nowrap text-gray-800 dark:text-white">Resimli Kitap Ekle</span>
-                  </span>
-                </span>
-              </Link>
-            </div>
+            ))}
           </div>
         </div>
       )}
 
-      {/* NAVBAR */}
+      {/* ALT MENÜ */}
       <nav
-        className={`${isKeyboardOpen ? 'hidden' : 'md:hidden'} fixed bottom-0 left-0 right-0 z-[80] bg-white dark:bg-black border-t border-gray-200 dark:border-gray-800 shadow-[0_-4px_20px_rgba(0,0,0,0.1)]`}
-        style={{ paddingBottom: bottomInset, WebkitTextSizeAdjust: '100%' }}
+        data-kl
+        className={`${isKeyboardOpen ? 'hidden' : 'lg:hidden'} kl-glass fixed bottom-0 left-0 right-0 z-[80] border-t border-[color:var(--kl-border)]`}
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)', WebkitTextSizeAdjust: '100%' }}
+        aria-label="Ana menü"
       >
-        <div className="flex h-[68px] items-center gap-1 px-2 pt-1">
-          <Link
-            href="/kategori"
-            className={`flex h-[60px] flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl transition-all active:scale-95 ${
-              isActive('/kategori')
-                ? 'bg-red-50 text-red-600 dark:bg-red-950/25'
-                : 'text-gray-400 hover:bg-gray-50 hover:text-red-600 dark:text-gray-500 dark:hover:bg-white/5'
-            }`}
-          >
-            <NavIcon name="category" />
-            <span className="text-[7px] font-black uppercase tracking-[0.08em] whitespace-nowrap">Kategori</span>
-          </Link>
+        <div className="mx-auto flex h-16 max-w-lg items-center px-1">
+          {left.map(renderTab)}
 
-          <Link
-            href="/kitaplarim"
-            className={`flex h-[60px] flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl transition-all active:scale-95 ${
-              isActive('/kitaplarim')
-                ? 'bg-red-50 text-red-600 dark:bg-red-950/25'
-                : 'text-gray-400 hover:bg-gray-50 hover:text-red-600 dark:text-gray-500 dark:hover:bg-white/5'
-            }`}
-          >
-            <NavIcon name="books" />
-            <span className="text-[7px] font-black uppercase tracking-[0.06em] whitespace-nowrap">Kitaplarım</span>
-          </Link>
-
-          <button
-            onClick={() => setShowPlusMenu(!showPlusMenu)}
-            className={`flex h-[60px] flex-1 flex-col items-center justify-center transition-all active:scale-95 ${
-              showPlusMenu
-                ? 'text-red-600'
-                : 'text-gray-500 hover:text-red-600'
-            }`}
-            aria-label="Oluştur menüsünü aç"
-          >
-            <span
-              className={`flex h-9 w-9 -translate-y-1 items-center justify-center rounded-2xl bg-red-600 text-white shadow-lg shadow-red-600/25 transition-transform ${
-                showPlusMenu ? 'rotate-45' : ''
+          <div className="flex flex-1 items-center justify-center">
+            <button
+              type="button"
+              onClick={() => setShowPlusMenu((open) => !open)}
+              className={`kl-press flex h-12 w-12 items-center justify-center rounded-2xl text-white shadow-lg transition-all duration-300 ease-smooth ${
+                showPlusMenu
+                  ? 'rotate-45 bg-gray-900 shadow-gray-900/25 dark:bg-white dark:text-gray-900'
+                  : 'bg-red-600 shadow-red-600/30'
               }`}
+              aria-label={showPlusMenu ? 'Oluştur menüsünü kapat' : 'Oluştur menüsünü aç'}
+              aria-expanded={showPlusMenu}
             >
-              <NavIcon name="plus" className="h-5 w-5" />
-            </span>
-            <span className="text-[7px] font-black uppercase tracking-[0.08em] whitespace-nowrap">Oluştur</span>
-          </button>
+              <NavIcon name="plus" className="h-6 w-6" strokeWidth={2.2} />
+            </button>
+          </div>
 
-          <Link
-            href="/etkinlikler"
-            className={`relative flex h-[60px] flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl transition-all active:scale-95 ${
-              isActive('/etkinlikler')
-                ? 'bg-red-50 text-red-600 dark:bg-red-950/25'
-                : 'text-gray-400 hover:bg-gray-50 hover:text-red-600 dark:text-gray-500 dark:hover:bg-white/5'
-            }`}
-          >
-            <NavIcon name="calendar" />
-            <span className="text-[7px] font-black uppercase tracking-[0.08em] whitespace-nowrap">Etkinlik</span>
-          </Link>
-
-          <Link
-            href="/siralama"
-            className={`flex h-[60px] flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl transition-all active:scale-95 ${
-              isActive('/siralama')
-                ? 'bg-red-50 text-red-600 dark:bg-red-950/25'
-                : 'text-gray-400 hover:bg-gray-50 hover:text-red-600 dark:text-gray-500 dark:hover:bg-white/5'
-            }`}
-          >
-            <NavIcon name="ranking" />
-            <span className="text-[7px] font-black uppercase tracking-[0.06em] whitespace-nowrap">Sıralama</span>
-          </Link>
+          {right.map(renderTab)}
         </div>
       </nav>
     </>

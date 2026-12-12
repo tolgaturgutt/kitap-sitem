@@ -139,6 +139,12 @@ function buildNotificationText(notification) {
         body: actor + ' seni takip etmeye başladı.',
       };
 
+    case 'announcement':
+      return {
+        title: '📢 Yeni duyuru',
+        body: notification.book_title || 'KitapLab’da yeni bir duyuru var.',
+      };
+
     default:
       return {
         title: 'KitapLab',
@@ -148,6 +154,12 @@ function buildNotificationText(notification) {
 }
 
 function buildNotificationUrl(notification) {
+  if (notification.type === 'announcement') {
+    return notification.announcement_id
+      ? '/?duyuru=' + encodeURIComponent(notification.announcement_id)
+      : '/';
+  }
+
   if (notification.quote_id) {
     return '/alintilar?quote=' + notification.quote_id;
   }

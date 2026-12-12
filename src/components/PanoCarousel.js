@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import NextLink from 'next/link';
 import Username from '@/components/Username';
 import Image from 'next/image';
+import { SectionHeader, ShelfArrows } from '@/components/Shelf';
 
 function Link(props) {
   return <NextLink prefetch={false} {...props} />;
@@ -182,38 +183,15 @@ export default function PanoCarousel({ onPanoClick, adminEmails = [] }) {
   if (loading || panolar.length === 0) return null;
 
   return (
-    <div className="mb-20">
-      <div className="flex items-center justify-between mb-6">
-        <h2 className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-600 dark:text-blue-400 italic flex items-center gap-2">
-          📋 Panolar
-        </h2>
-        <Link 
-          href="/panolar"
-          className="text-[10px] font-black uppercase text-gray-400 hover:text-blue-600 tracking-widest transition-all"
-        >
-          Tümünü Gör →
-        </Link>
-      </div>
-      
-      <div className="relative group">
-        {/* 🔴 BUTONLAR SADECE DESKTOP'TA GÖRÜNSÜN */}
-        <button 
-          onClick={() => scroll('left')}
-          className="hidden md:flex absolute left-0 top-1/2 -translate-y-1/2 z-10 w-10 h-10 bg-white/90 dark:bg-gray-900/90 backdrop-blur-sm border dark:border-gray-800 rounded-full items-center justify-center shadow-xl opacity-0 group-hover:opacity-100 transition-all hover:scale-110"
-        >
-          ←
-        </button>
+    <section className="mb-12 md:mb-16">
+      <SectionHeader eyebrow="Topluluk" icon="pin" title="Panolar" href="/panolar" tone="sky">
+        <ShelfArrows scrollRef={scrollRef} />
+      </SectionHeader>
 
-        <button 
-          onClick={() => scroll('right')}
-          className="hidden md:flex absolute right-0 top-1/2 -translate-y-1/2 z-10 w-10 h-10 bg-white/90 dark:bg-gray-900/90 backdrop-blur-sm border dark:border-gray-800 rounded-full items-center justify-center shadow-xl opacity-0 group-hover:opacity-100 transition-all hover:scale-110"
-        >
-          →
-        </button>
-
+      <div className="relative">
         <div 
           ref={scrollRef}
-          className="flex gap-6 overflow-x-auto scrollbar-hide py-4 px-2 snap-x"
+          className="-mx-4 flex snap-x gap-4 overflow-x-auto scroll-px-4 px-4 pb-3 pt-1 scrollbar-hide md:-mx-1 md:gap-5 md:px-1"
         >
           {panolar.map((pano) => {
             const isViewed = viewedPanos.has(pano.id);
@@ -286,6 +264,6 @@ export default function PanoCarousel({ onPanoClick, adminEmails = [] }) {
           })}
         </div>
       </div>
-    </div>
+    </section>
   );
 }

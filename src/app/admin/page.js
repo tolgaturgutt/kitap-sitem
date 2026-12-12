@@ -53,6 +53,8 @@ export default function AdminPanel() {
   const [duyurular, setDuyurular] = useState([]);
   const [editingId, setEditingId] = useState(null);
   const [uploadingImage, setUploadingImage] = useState(false);
+  // Yeni duyuru yayınlanınca herkese (site + mobil uygulama) bildirim gitsin mi?
+  const [notifyUsers, setNotifyUsers] = useState(true);
   const [duyuruForm, setDuyuruForm] = useState({
     title: '', content: '', type: 'bilgi', priority: 1, is_active: true,
     image_url: null, text_color: '#000000', display_type: 'wide', action_link: '', action_text: ''
@@ -451,14 +453,48 @@ const [loadingEvents, setLoadingEvents] = useState(false);
     e.preventDefault();
     if (uploadingImage) return;
     const payload = { ...duyuruForm };
-    const q = editingId ? supabase.from('announcements').update(payload).eq('id', editingId) : supabase.from('announcements').insert([payload]);
-    const { error } = await q;
+    const isNew = !editingId;
+    const q = editingId
+      ? supabase.from('announcements').update(payload).eq('id', editingId)
+      : supabase.from('announcements').insert([payload]).select('id').single();
+    const { data: saved, error } = await q;
     if (error) toast.error('Hata: ' + error.message);
     else {
       toast.success(editingId ? 'Güncellendi' : 'Eklendi');
+      if (isNew && notifyUsers && payload.is_active !== false && saved?.id) {
+        sendAnnouncementNotifications(saved.id);
+      }
       setEditingId(null);
       setDuyuruForm({ title: '', content: '', type: 'bilgi', priority: 1, is_active: true, image_url: null, text_color: '#000000', display_type: 'wide', action_link: '', action_text: '' });
       loadData();
+    }
+  }
+
+  // Duyuruyu tüm kullanıcılara bildirim + mobil push olarak gönderir.
+  async function sendAnnouncementNotifications(announcementId) {
+    const toastId = toast.loading('Duyuru herkese bildiriliyor...');
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const response = await fetch('/api/notifications/announcement', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session?.access_token || ''}`,
+        },
+        body: JSON.stringify({ announcement_id: announcementId }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Bildirim gönderilemedi');
+      if (result.skipped) {
+        toast(result.reason || 'Bildirim gönderilmedi.', { id: toastId });
+      } else {
+        const pushText = result.push?.error
+          ? ' (mobil bildirim gönderilemedi)'
+          : `, ${result.push?.success || 0} cihaza mobil bildirim`;
+        toast.success(`${result.notifications || 0} kişiye bildirim gitti${pushText}`, { id: toastId, duration: 6000 });
+      }
+    } catch (err) {
+      toast.error('Bildirim hatası: ' + err.message, { id: toastId });
     }
   }
 
@@ -544,6 +580,21 @@ const [loadingEvents, setLoadingEvents] = useState(false);
 
                   <input type="text" placeholder="Buton Yazısı (Opsiyonel)" value={duyuruForm.action_text} onChange={e => setDuyuruForm({ ...duyuruForm, action_text: e.target.value })} className="w-full p-4 bg-gray-50 dark:bg-black/20 rounded-2xl dark:text-white font-bold outline-none" />
                   <input type="text" placeholder="Buton Linki (Opsiyonel)" value={duyuruForm.action_link} onChange={e => setDuyuruForm({ ...duyuruForm, action_link: e.target.value })} className="w-full p-4 bg-gray-50 dark:bg-black/20 rounded-2xl dark:text-white font-mono text-sm outline-none" />
+
+                  {!editingId && (
+                    <label className="flex cursor-pointer items-center gap-3 rounded-2xl bg-gray-50 p-4 dark:bg-black/20">
+                      <input
+                        type="checkbox"
+                        checked={notifyUsers}
+                        onChange={(e) => setNotifyUsers(e.target.checked)}
+                        className="h-5 w-5 accent-red-600"
+                      />
+                      <span>
+                        <span className="block text-sm font-bold dark:text-white">Herkese bildirim gönder</span>
+                        <span className="block text-xs text-gray-500">Tüm kullanıcılara site içi bildirim ve mobil uygulamaya push bildirimi gider.</span>
+                      </span>
+                    </label>
+                  )}
 
                   <button type="submit" className="w-full py-5 bg-red-600 hover:bg-red-700 text-white rounded-2xl font-black uppercase tracking-[0.2em] shadow-2xl transition-all">{editingId ? 'GÜNCELLE' : 'YAYINLA'}</button>
                 </form>

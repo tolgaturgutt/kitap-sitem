@@ -5,6 +5,7 @@ import NextLink from 'next/link';
 import { supabase } from '@/lib/supabase';
 import QuoteCard from '@/components/QuoteCard';
 import QuoteModal from '@/components/QuoteModal';
+import { SectionHeader, ShelfArrows } from '@/components/Shelf';
 import { fetchBookQuotes } from '@/lib/quotes';
 
 function Link(props) {
@@ -58,7 +59,7 @@ export default function QuoteCarousel({ user, adminEmails = [] }) {
   if (!quotes.length) return null;
 
   return (
-    <section className="mb-20">
+    <section className="mb-12 md:mb-16">
       {selectedQuote && (
         <QuoteModal
           quote={selectedQuote}
@@ -77,19 +78,11 @@ export default function QuoteCarousel({ user, adminEmails = [] }) {
         />
       )}
 
-      <div className="mb-5 flex items-center justify-between">
-        <h2 className="flex items-center gap-2 text-[10px] font-black uppercase italic tracking-[0.3em] text-red-600">
-          <span className="text-xl leading-none">“</span> Alıntılar
-        </h2>
-        <Link href="/alintilar" className="text-[10px] font-black uppercase tracking-widest text-gray-400 transition hover:text-red-600">
-          Tümünü Gör →
-        </Link>
-      </div>
+      <SectionHeader eyebrow="Satır arası" icon="quote" title="Alıntılar" href="/alintilar">
+        <ShelfArrows scrollRef={scrollRef} />
+      </SectionHeader>
 
-      <div className="group relative">
-        <button type="button" onClick={() => scroll('left')} className="absolute -left-5 top-1/2 z-20 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border bg-white text-lg shadow-xl transition hover:scale-110 md:flex dark:border-gray-800 dark:bg-gray-900">←</button>
-        <button type="button" onClick={() => scroll('right')} className="absolute -right-5 top-1/2 z-20 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border bg-white text-lg shadow-xl transition hover:scale-110 md:flex dark:border-gray-800 dark:bg-gray-900">→</button>
-
+      <div className="relative">
         <div ref={scrollRef} className="flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-2 scrollbar-hide md:gap-5">
           {quoteGroups.map((group) => (
             <div

@@ -1,6 +1,17 @@
+import os from 'node:os';
+
+// Geliştirme sunucusuna aynı Wi-Fi'deki telefondan girebilmek için
+// bilgisayarın yerel ağ adreslerine izin ver (sadece "npm run dev" için geçerli).
+const localNetworkAddresses = Object.values(os.networkInterfaces())
+  .flat()
+  .filter((net) => net && net.family === 'IPv4' && !net.internal)
+  .map((net) => net.address);
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  // Tünel adresleri: telefondan farklı ağdan test etmek için (cloudflared / ngrok)
+  allowedDevOrigins: [...localNetworkAddresses, '*.trycloudflare.com', '*.ngrok-free.app'],
   async headers() {
     return [
       {

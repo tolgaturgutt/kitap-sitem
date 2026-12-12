@@ -1,13 +1,14 @@
 'use client';
 
-import { Inter } from "next/font/google";
+import { Inter, Plus_Jakarta_Sans, Literata } from "next/font/google";
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import MobileNav from "@/components/MobileNav";
-import DesktopSidebar from "@/components/DesktopSidebar";
+import NavProgress from "@/components/NavProgress";
+import AppSidebar from "@/components/AppSidebar";
 import BanKontrol from "@/components/BanKontrol";
 import WarningSystem from "@/components/WarningSystem";
 import PushSetup from "@/components/PushSetup";
@@ -24,7 +25,25 @@ import { Toaster, toast } from "react-hot-toast";
 
 import { Capacitor } from "@capacitor/core";
 
-const inter = Inter({ subsets: ["latin", "latin-ext"] });
+const inter = Inter({
+  subsets: ["latin", "latin-ext"],
+  variable: "--font-sans",
+  display: "swap",
+});
+
+// Başlıklar için güçlü, uygulama tarzı bir yazı tipi
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ["latin", "latin-ext"],
+  variable: "--font-display",
+  display: "swap",
+});
+
+// Okuma metni için kitap yazı tipi (bölüm okuyucu "font-serif" kullanır)
+const literata = Literata({
+  subsets: ["latin", "latin-ext"],
+  variable: "--font-serif",
+  display: "swap",
+});
 
 const AD_EXCLUDED_PATHS = [
   "/giris",
@@ -230,18 +249,23 @@ useEffect(() => {
     else if (pathname.startsWith("/kitap/")) {
       if (pathname.includes("/bolum/")) baslik = "Keyifli Okumalar | KitapLab";
       else if (pathname.includes("/bolum-ekle")) baslik = "Yeni Bölüm Ekle | KitapLab";
-      else baslik = "Kitap Detayı | KitapLab";
+      else return; // kitap sayfasının başlığı sunucudan (kitap adı) gelir
     }
 
     document.title = baslik;
   }, [pathname]);
 
   const isMaintenancePage = isMaintenanceMode || pathname === "/bakim";
-  const hideNavbar =
+  // Okuyucu sayfasının üstte sabit bir araç çubuğu var; ona yer bırak.
+  const isReaderPage = /^\/kitap\/[^/]+\/bolum\//.test(pathname || "");
+  const hideNavbarBase =
     pathname === "/giris" ||
     pathname === "/kayit" ||
     pathname === "/yakinda" ||
     isMaintenancePage;
+  const hideNavbar = hideNavbarBase;
+  // Masaüstünde Spotify tarzı sabit sol menü; okuma ekranında gizlenir.
+  const showSidebar = !hideNavbar && !isReaderPage;
 
   return (
     <html lang="tr" suppressHydrationWarning>
@@ -252,8 +276,9 @@ useEffect(() => {
           crossOrigin="anonymous"
         />
       </head>
-      <body className={`${inter.className} bg-[#fafafa] dark:bg-black text-black dark:text-white transition-colors duration-300`}>
-        <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+      <body className={`${inter.variable} ${jakarta.variable} ${literata.variable} ${inter.className} bg-paper text-gray-900 transition-colors duration-300 dark:bg-night dark:text-gray-100`}>
+        <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} storageKey="kitaplab-tema">
+          <NavProgress />
           <Toaster
             position="top-center"
             gutter={8}
@@ -266,6 +291,13 @@ useEffect(() => {
               style: {
                 maxWidth: 'min(92vw, 420px)',
                 wordBreak: 'break-word',
+                borderRadius: '14px',
+                padding: '10px 14px',
+                fontSize: '14px',
+                background: 'var(--kl-surface)',
+                color: 'var(--kl-ink)',
+                border: '1px solid var(--kl-border)',
+                boxShadow: '0 18px 40px -12px rgba(28, 22, 16, 0.22)',
               },
             }}
           />
@@ -273,18 +305,26 @@ useEffect(() => {
           {!isMaintenancePage && <BanKontrol />}
           {!isMaintenancePage && <WarningSystem />}
 
-         {!hideNavbar && <Navbar />}
-          {!isMaintenancePage && <DesktopSidebar />}
-          <main className={!hideNavbar ? "pt-20 min-h-[100dvh] pb-16 md:pb-0" : "min-h-[100dvh]"}>
-            {isMaintenancePage ? (
-              children
-            ) : (
-              <RefreshWrapper>
-                {children}
-              </RefreshWrapper>
-            )}
-          </main>
-          {!hideNavbar && <Footer />}
+          {showSidebar && <AppSidebar />}
+          <div className={showSidebar ? "lg:pl-[var(--kl-sidebar-w)]" : ""}>
+            {!hideNavbar && <Navbar showLogoOnDesktop={!showSidebar} />}
+            <main
+              className={
+                hideNavbar
+                  ? "min-h-[100dvh]"
+                  : `${isReaderPage ? "pt-20" : "pt-2 md:pt-4"} min-h-[100dvh] pb-24 lg:pb-0`
+              }
+            >
+              {isMaintenancePage ? (
+                children
+              ) : (
+                <RefreshWrapper>
+                  {children}
+                </RefreshWrapper>
+              )}
+            </main>
+            {!hideNavbar && <Footer />}
+          </div>
           {!hideNavbar && <MobileNav />}
         </ThemeProvider>
       </body>

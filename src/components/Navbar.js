@@ -10,6 +10,7 @@ import Username from '@/components/Username';
 import Image from 'next/image';
 import BookCoverImage from '@/components/BookCoverImage';
 import { getAdminEmails } from '@/lib/admins';
+import NavIcon from '@/components/NavIcon';
 
 function Link(props) {
   return <NextLink prefetch={false} {...props} />;
@@ -31,7 +32,7 @@ async function fetchNotifications(email) {
 
   const { data: notifications } = await supabase
     .from('notifications')
-    .select('id, actor_username, type, book_title, book_id, chapter_id, paragraph_id, paragraph_key, comment_id, pano_id, is_read, created_at')
+    .select('*')
     .eq('recipient_email', email)
     .gte('created_at', sevenDaysAgo.toISOString())
     .order('created_at', { ascending: false });
@@ -60,10 +61,10 @@ async function fetchNotifications(email) {
   }));
 }
 
-export default function Navbar() {
+export default function Navbar({ showLogoOnDesktop = true }) {
   const [user, setUser] = useState(null);
   const [mounted, setMounted] = useState(false);
-  const { theme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme } = useTheme();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -84,6 +85,9 @@ export default function Navbar() {
   const profileMenuRef = useRef(null);
   const [showMobileSearch, setShowMobileSearch] = useState(false);
   const [adminEmails, setAdminEmails] = useState([]);
+  const [notifTab, setNotifTab] = useState('activity');
+  const [showCreateMenu, setShowCreateMenu] = useState(false);
+  const createMenuRef = useRef(null);
 
   const hideNavbar = pathname === '/sifre-yenile';
 
@@ -149,6 +153,7 @@ export default function Navbar() {
 
       if (notifRef.current && !notifRef.current.contains(e.target)) setShowNotifs(false);
       if (profileMenuRef.current && !profileMenuRef.current.contains(e.target)) setShowProfileMenu(false);
+      if (createMenuRef.current && !createMenuRef.current.contains(e.target)) setShowCreateMenu(false);
     };
 
     document.addEventListener('mousedown', handleClickOutside);
@@ -364,6 +369,7 @@ export default function Navbar() {
     n.type === 'quote_comment' ||
     n.type === 'quote_reply' ||
     n.type === 'quote_comment_like' ||
+    n.type === 'announcement' ||
     (n.type === 'reply' && !n.pano_id)
   );
   const unreadCount = notifications.filter(n => !n.is_read).length;
@@ -475,6 +481,9 @@ export default function Navbar() {
       case 'follow':
         return n.actor_username ? `/yazar/${n.actor_username}` : '#';
 
+      case 'announcement':
+        return n.announcement_id ? `/?duyuru=${encodeURIComponent(n.announcement_id)}` : '/';
+
       default:
         return '#';
     }
@@ -497,6 +506,7 @@ export default function Navbar() {
       case 'quote_comment_like': return 'alıntı yorumunu beğendi';
       case 'reply': return 'yorumunuza yanıt verdi';
       case 'follow': return 'seni takip etti';
+      case 'announcement': return 'yeni bir duyuru yayınladı';
       default: return 'bir aktivite gerçekleştirdi';
     }
   }
@@ -509,228 +519,285 @@ export default function Navbar() {
       case 'library_add': return '📚';
       case 'reply': return '↩️';
       case 'follow': return '👤';
+      case 'announcement': return '📢';
       default: return '🔔';
     }
   }
 
+  const iconButton =
+    'kl-press relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-gray-600 transition-colors hover:bg-gray-900/5 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-white/10 dark:hover:text-white';
+
+  const formatNotifDate = (value) =>
+    new Date(value).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+  const closeSearch = () => {
+    setShowSearch(false);
+    setShowMobileSearch(false);
+    setQuery('');
+  };
+
+  const renderSearchResults = () => (
+    <div className="animate-pop-in overflow-hidden rounded-2xl border border-[color:var(--kl-border)] bg-[color:var(--kl-surface)] shadow-2xl">
+      {searchResults.books.length === 0 && searchResults.users.length === 0 ? (
+        <div className="px-6 py-10 text-center">
+          <NavIcon name="search" className="mx-auto mb-3 h-7 w-7 text-gray-300 dark:text-gray-600" />
+          <p className="text-sm font-medium text-gray-500">“{query.trim()}” için sonuç yok</p>
+        </div>
+      ) : (
+        <div className="max-h-[60vh] overflow-y-auto overscroll-contain p-2">
+          {searchResults.books.length > 0 && (
+            <div className="pb-1">
+              <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-gray-400">Eserler</p>
+              {searchResults.books.map(b => (
+                <Link
+                  key={b.id}
+                  href={`/kitap/${b.id}`}
+                  onClick={closeSearch}
+                  className="group flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-gray-100 dark:hover:bg-white/5"
+                >
+                  <div className="relative h-12 w-8 shrink-0 overflow-hidden rounded-md bg-gray-100 shadow-cover dark:bg-white/5">
+                    <BookCoverImage src={b.cover_url} alt={b.title} fill className="object-cover" sizes="32px" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-gray-900 transition-colors group-hover:text-red-600 dark:text-white">{b.title}</p>
+                    <div className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-gray-500">
+                      <Username username={b.username} isAdmin={b.is_admin} isPremium={b.author_role === 'premium'} />
+                      {b.co_author_name && (
+                        <Username username={b.co_author_name} isAdmin={b.co_author_is_admin} isPremium={b.co_author_role === 'premium'} />
+                      )}
+                    </div>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+
+          {searchResults.users.length > 0 && (
+            <div className="border-t border-[color:var(--kl-border)] pt-1">
+              <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-gray-400">Yazarlar</p>
+              {searchResults.users.map(u => (
+                <Link
+                  key={u.id}
+                  href={`/yazar/${u.username}`}
+                  onClick={closeSearch}
+                  className="group flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-gray-100 dark:hover:bg-white/5"
+                >
+                  <div className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-red-50 text-sm font-bold text-red-600 dark:bg-red-500/10">
+                    {u.avatar_url && u.avatar_url.includes('http') ? (
+                      <Image src={u.avatar_url} alt={u.username} fill unoptimized sizes="36px" className="object-cover" />
+                    ) : (
+                      u.username?.[0]?.toUpperCase()
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <Username
+                      username={u.username}
+                      isAdmin={u.is_admin}
+                      isPremium={u.role === 'premium'}
+                      className="text-sm font-semibold transition-colors group-hover:text-red-600"
+                    />
+                    {u.full_name && <p className="truncate text-xs text-gray-500">{u.full_name}</p>}
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleSearchTrigger}
+            className="mt-1 flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 dark:hover:bg-red-500/10"
+          >
+            <span>Tüm sonuçları gör</span>
+            <NavIcon name="arrowRight" className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
+  const renderNotification = (n, tone) => (
+    <Link
+      key={n.id}
+      href={getNotificationLink(n)}
+      onClick={() => setShowNotifs(false)}
+      className="group relative flex items-start gap-3 rounded-xl p-3 pr-10 transition-colors hover:bg-gray-100 dark:hover:bg-white/5"
+    >
+      <div
+        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm ${
+          tone === 'social'
+            ? 'bg-sky-50 font-bold text-sky-600 dark:bg-sky-500/10 dark:text-sky-300'
+            : 'bg-red-50 dark:bg-red-500/10'
+        }`}
+      >
+        {tone === 'social' ? n.actor_username?.[0]?.toUpperCase() || 'U' : getNotificationIcon(n)}
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="text-[13px] leading-snug text-gray-700 dark:text-gray-200">
+          <span className="font-semibold text-gray-900 dark:text-white">@{n.actor_username}</span>{' '}
+          {getNotificationText(n)}
+        </p>
+        {(n.book_title || n.pano_title) && (
+          <p className="mt-0.5 truncate font-serif text-[13px] italic text-gray-500">
+            “{n.book_title || n.pano_title}
+            {n.chapter_title && ` · ${n.chapter_title}`}”
+          </p>
+        )}
+        <p className="mt-1 text-[11px] text-gray-400">{formatNotifDate(n.created_at)}</p>
+      </div>
+      {!n.is_read && <span className="absolute right-4 top-4 h-2 w-2 rounded-full bg-red-600 group-hover:hidden" />}
+      <button
+        onClick={(e) => deleteNotification(e, n.id)}
+        className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full text-gray-400 opacity-100 transition-all hover:bg-red-600 hover:text-white md:opacity-0 md:group-hover:opacity-100"
+        title="Bildirimi Sil"
+        aria-label="Bildirimi sil"
+      >
+        <NavIcon name="trash" className="h-3.5 w-3.5" />
+      </button>
+    </Link>
+  );
+
+  const visibleNotifs = notifTab === 'social' ? socialNotifs : activityNotifs;
+  const isDark = resolvedTheme === 'dark';
+
   return (
-    <nav className="w-full border-b sticky top-0 z-[100] backdrop-blur-md bg-white/80 dark:bg-black/90 border-gray-100 dark:border-gray-800 transition-all h-16 md:h-20">
-      <div className="max-w-7xl mx-auto px-3 md:px-6 h-full flex items-center justify-between gap-2 md:gap-8">
-        <Link href="/" className="flex items-center gap-0.5 md:gap-1 shrink-0 group">
-          <div className="relative w-10 h-10 md:w-16 md:h-16 flex items-center justify-center">
+    <nav data-kl className="kl-glass sticky top-0 z-[100] h-16 w-full border-b border-[color:var(--kl-border)] transition-colors">
+      <div className="mx-auto flex h-full max-w-7xl items-center gap-2 px-3 md:gap-4 md:px-6">
+        {/* LOGO */}
+        <NextLink href="/" className={`group flex shrink-0 items-center gap-1.5 ${showLogoOnDesktop ? '' : 'lg:hidden'}`} aria-label="KitapLab ana sayfa">
+          <span className="relative block h-9 w-9 md:h-10 md:w-10">
             <Image
               src="/logo-gunduz.png"
-              alt="Logo"
-              width={64}
-              height={64}
-              sizes="(max-width: 768px) 40px, 64px"
-              className="w-full h-full object-contain dark:hidden mt-4 md:mt-4 ml-1 md:ml-1"
+              alt=""
+              width={40}
+              height={40}
+              sizes="40px"
+              className="h-full w-full object-contain transition-transform duration-300 ease-smooth group-hover:-rotate-6 dark:hidden"
+              priority
             />
             <Image
               src="/logo-gece.png"
-              alt="Logo"
-              width={64}
-              height={64}
-              sizes="(max-width: 768px) 40px, 64px"
-              className="w-full h-full object-contain hidden dark:block"
+              alt=""
+              width={40}
+              height={40}
+              sizes="40px"
+              className="hidden h-full w-full object-contain transition-transform duration-300 ease-smooth group-hover:-rotate-6 dark:block"
+              priority
             />
-          </div>
+          </span>
+          <span className="font-display text-[21px] font-extrabold leading-none tracking-tight md:text-[22px]">
+            <span className="text-gray-900 dark:text-white">Kitap</span>
+            <span className="bg-gradient-to-r from-red-500 to-orange-400 bg-clip-text text-transparent">Lab</span>
+          </span>
+        </NextLink>
 
-          <div className="text-xl md:text-3xl font-black tracking-tight leading-none flex flex-col justify-center">
-            <div className="flex items-center">
-              <span className="text-black dark:text-white">Kitap</span>
-              <span className="text-red-600">Lab</span>
-            </div>
-          </div>
-        </Link>
+        <div className="flex-1 lg:hidden" />
 
-        {/* ARAMA BARI - Desktop */}
-        <div className="hidden md:flex flex-1 max-w-md relative" ref={searchRef}>
-          <div className="relative w-full">
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleSearchTrigger()}
-              placeholder="Eser veya yazar ara..."
-              className="w-full h-11 bg-gray-50 dark:bg-white/5 border dark:border-white/5 rounded-full pl-6 pr-12 text-sm outline-none transition-all focus:ring-2 focus:ring-red-600/20"
-            />
-            <button
-              onClick={handleSearchTrigger}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-red-600 transition-colors z-10"
-            >
-              🔍
-            </button>
-          </div>
-
+        {/* ARAMA - Masaüstü */}
+        <div className="relative hidden w-full max-w-[18rem] md:block lg:max-w-md" ref={searchRef}>
+          <NavIcon name="search" className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') handleSearchTrigger();
+              if (e.key === 'Escape') setShowSearch(false);
+            }}
+            placeholder="Kitap, yazar veya kategori ara"
+            aria-label="Eser veya yazar ara"
+            className="h-10 w-full rounded-full border border-transparent bg-gray-900/[0.05] pl-10 pr-4 text-sm text-gray-900 outline-none transition-all duration-200 placeholder:text-gray-400 focus:border-[color:var(--kl-border)] focus:bg-[color:var(--kl-surface)] focus:shadow-md dark:bg-white/[0.07] dark:text-white"
+          />
           {showSearch && (
-            <div className="absolute top-14 left-0 w-full bg-white dark:bg-[#0f0f0f] border dark:border-white/10 rounded-[2rem] shadow-2xl overflow-hidden z-[110] animate-in fade-in slide-in-from-top-2 duration-200">
-              {searchResults.books.length === 0 && searchResults.users.length === 0 ? (
-                <div className="p-8 text-center">
-                  <span className="text-4xl mb-3 block">📚</span>
-                  <p className="text-[10px] text-gray-400 uppercase tracking-widest font-black">Sonuç bulunamadı</p>
-                </div>
-              ) : (
-                <div className="max-h-[400px] overflow-y-auto">
-                  {searchResults.books.length > 0 && (
-                    <div className="p-3">
-                      <p className="text-[8px] font-black uppercase text-gray-400 mb-2 px-3 tracking-widest">Eserler</p>
-                      {searchResults.books.map(b => (
-                        <Link
-                          key={b.id}
-                          href={`/kitap/${b.id}`}
-                          onClick={() => setShowSearch(false)}
-                          className="flex items-center gap-3 p-3 hover:bg-gray-50 dark:hover:bg-white/5 rounded-xl transition-all group"
-                        >
-                          <div className="relative w-8 h-12 shrink-0 rounded overflow-hidden shadow-sm border dark:border-white/10">
-                            <BookCoverImage
-                              src={b.cover_url}
-                              alt={b.title}
-                              fill
-                              className="object-cover"
-                              sizes="32px"
-                            />
-                          </div>
-                         <div className="flex-1 min-w-0">
-                            <p className="text-xs font-bold truncate group-hover:text-red-600 transition-colors">{b.title}</p>
-                            <div className="flex flex-col mt-0.5 gap-0.5 text-[9px] text-gray-400 uppercase tracking-widest">
-                              <Username
-                                username={b.username}
-                                isAdmin={b.is_admin}
-                                isPremium={b.author_role === 'premium'}
-                              />
-                              {b.co_author_name && (
-                                <Username
-                                  username={b.co_author_name}
-                                  isAdmin={b.co_author_is_admin}
-                                  isPremium={b.co_author_role === 'premium'}
-                                />
-                              )}
-                            </div>
-                          </div>
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-
-                  {searchResults.users.length > 0 && (
-                    <div className="p-3 border-t dark:border-white/5">
-                      <p className="text-[8px] font-black uppercase text-gray-400 mb-2 px-3 tracking-widest">Yazarlar</p>
-                      {searchResults.users.map(u => (
-                        <Link
-                          key={u.id}
-                          href={`/yazar/${u.username}`}
-                          onClick={() => setShowSearch(false)}
-                          className="flex items-center gap-3 p-3 hover:bg-gray-50 dark:hover:bg-white/5 rounded-xl transition-all group"
-                        >
-                          <div className="relative w-10 h-10 rounded-full overflow-hidden bg-red-600/10 flex items-center justify-center font-black text-red-600 text-sm shrink-0">
-                            {u.avatar_url && u.avatar_url.includes('http') ? (
-                              <Image
-                                src={u.avatar_url}
-                                alt={u.username}
-                                fill
-                                unoptimized
-                                sizes="40px"
-                                className="object-cover"
-                              />
-                            ) : (
-                              u.username[0].toUpperCase()
-                            )}
-                          </div>
-                         <div className="flex-1">
-                                <Username
-                                  username={u.username}
-                                  isAdmin={u.is_admin}
-                                  isPremium={u.role === 'premium'}
-                                  className="text-xs font-bold group-hover:text-red-600 transition-colors"
-                                />
-                                {u.full_name && <p className="text-[9px] text-gray-400">{u.full_name}</p>}
-                              </div>
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+            <div className="absolute left-0 right-0 top-12 z-[110] min-w-[22rem]">{renderSearchResults()}</div>
           )}
         </div>
 
+        <div className="hidden flex-1 lg:block" />
+
         {/* SAĞ MENÜ */}
-        <div className="flex items-center gap-2 md:gap-4">
+        <div className="flex items-center gap-0.5 md:gap-1">
           <button
+            type="button"
             onClick={() => setShowMobileSearch(!showMobileSearch)}
-            className="md:hidden w-9 h-9 flex items-center justify-center rounded-full bg-gray-100 dark:bg-white/5 hover:scale-105 transition-transform"
+            className={`${iconButton} md:hidden`}
+            aria-label="Ara"
           >
-            <span className="text-base">🔍</span>
+            <NavIcon name={showMobileSearch ? 'close' : 'search'} className="h-5 w-5" />
           </button>
 
           {user ? (
             <>
-              {/* BİLDİRİM BUTONU */}
+              {/* BİLDİRİMLER */}
               <div className="relative" ref={notifRef}>
                 <button
+                  type="button"
                   onClick={toggleNotifications}
-                  className={`w-9 h-9 md:w-11 md:h-11 flex items-center justify-center rounded-full relative transition-all ${showNotifs ? 'bg-red-600 text-white scale-110' : 'bg-gray-100 dark:bg-white/5 text-gray-500 hover:scale-105'}`}
+                  className={`${iconButton} ${showNotifs ? 'bg-gray-900/5 text-gray-900 dark:bg-white/10 dark:text-white' : ''}`}
+                  aria-label="Bildirimler"
+                  aria-expanded={showNotifs}
                 >
-                  <span className="text-base md:text-xl">🔔</span>
-                 {totalAlerts > 0 && (
-                    <span className="absolute -top-1 -right-1 w-4 h-4 md:w-5 md:h-5 bg-red-600 text-white text-[8px] md:text-[9px] font-black rounded-full flex items-center justify-center animate-pulse">
-                      {totalAlerts}
+                  <NavIcon name="bell" className="h-5 w-5" />
+                  {totalAlerts > 0 && (
+                    <span className="absolute right-1 top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-[color:var(--kl-bg)]">
+                      {totalAlerts > 99 ? '99+' : totalAlerts}
                     </span>
                   )}
                 </button>
 
                 {showNotifs && (
-                  <div className="fixed md:absolute top-[72px] md:top-14 right-2 md:right-0 w-[calc(100vw-16px)] max-w-[340px] md:w-[500px] md:max-w-none bg-white dark:bg-[#0a0a0a] border dark:border-white/10 rounded-2xl md:rounded-[2.5rem] shadow-2xl overflow-hidden z-[120] animate-in fade-in slide-in-from-top-2 duration-200">
-                    <div className="p-4 md:p-5 border-b dark:border-white/5 bg-gradient-to-r from-red-50 to-orange-50 dark:from-red-950/20 dark:to-orange-950/20 flex justify-between items-center">
+                  <div className="animate-pop-in fixed left-2 right-2 top-[68px] z-[120] flex max-h-[calc(100dvh-160px)] flex-col overflow-hidden rounded-2xl border border-[color:var(--kl-border)] bg-[color:var(--kl-surface)] shadow-2xl md:absolute md:left-auto md:right-0 md:top-12 md:max-h-[560px] md:w-[400px]">
+                    <div className="flex items-center justify-between gap-2 border-b border-[color:var(--kl-border)] px-4 py-3">
                       <div>
-                        <p className="text-xs md:text-sm font-black dark:text-white">Bildirimler</p>
-                        <p className="text-[8px] md:text-[9px] text-gray-500 uppercase tracking-widest">
-                          {notifications.length} bildirim
-                        </p>
+                        <p className="font-display text-lg font-bold leading-tight text-gray-900 dark:text-white">Bildirimler</p>
+                        <p className="text-xs text-gray-500">Son 7 gün · {notifications.length} bildirim</p>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1">
                         {(notifications.length > 0 || isClearingNotifications) && (
                           <button
                             type="button"
                             onClick={clearNotifications}
                             disabled={isClearingNotifications}
-                            className="rounded-lg border border-red-200 bg-white/80 px-2 py-1.5 text-[8px] font-black uppercase tracking-wide text-red-600 transition-colors hover:bg-red-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-900/60 dark:bg-black/30"
+                            className="rounded-full px-3 py-1.5 text-xs font-semibold text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-red-500/10"
                           >
-                            {isClearingNotifications ? 'Temizleniyor...' : 'Bildirimleri Temizle'}
+                            {isClearingNotifications ? 'Temizleniyor…' : 'Tümünü temizle'}
                           </button>
                         )}
                         <button
+                          type="button"
                           onClick={() => setShowNotifs(false)}
-                          className="text-[10px] font-black text-gray-400 hover:text-red-600 transition-colors"
+                          className="flex h-8 w-8 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-white/10 dark:hover:text-white"
+                          aria-label="Kapat"
                         >
-                          ✕
+                          <NavIcon name="close" className="h-4 w-4" />
                         </button>
                       </div>
                     </div>
-                    {/* --- YENİ: BEKLEYEN DAVETLER VİTRİNİ --- */}
+
                     {invites.length > 0 && (
-                      <div className="p-3 md:p-4 bg-yellow-50/80 dark:bg-yellow-900/20 border-b border-yellow-100 dark:border-yellow-900/50">
-                        <p className="text-[9px] font-black uppercase text-yellow-600 tracking-[0.2em] mb-2.5 flex items-center gap-2">
-                          🤝 Bekleyen Ortaklık Davetleri
+                      <div className="border-b border-[color:var(--kl-border)] bg-amber-50/70 p-3 dark:bg-amber-400/[0.06]">
+                        <p className="mb-2 flex items-center gap-1.5 px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-amber-700 dark:text-amber-300">
+                          <NavIcon name="users" className="h-3.5 w-3.5" /> Ortak yazarlık davetleri
                         </p>
                         <div className="space-y-2">
                           {invites.map(inv => (
-                            <div key={inv.id} className="bg-white dark:bg-black/50 p-3 rounded-xl border border-yellow-200 dark:border-yellow-700/50 shadow-sm">
-                              <p className="text-xs text-gray-800 dark:text-gray-200 leading-relaxed mb-3">
-                                <span className="font-black text-red-600">@{inv.username}</span> seni <span className="font-bold italic">“{inv.title}”</span> kitabına ortak yazar olarak davet ediyor.
+                            <div key={inv.id} className="rounded-xl border border-amber-200/70 bg-[color:var(--kl-surface)] p-3 dark:border-amber-400/15">
+                              <p className="mb-3 text-[13px] leading-relaxed text-gray-700 dark:text-gray-200">
+                                <span className="font-semibold text-gray-900 dark:text-white">@{inv.username}</span> seni{' '}
+                                <span className="font-serif italic">“{inv.title}”</span> kitabına ortak yazar olarak davet ediyor.
                               </p>
                               <div className="flex gap-2">
-                                <button 
-                                  onClick={() => respondToInvite(inv.id, true)} 
-                                  className="flex-1 bg-green-600 hover:bg-green-700 text-white text-[10px] font-black uppercase tracking-wider py-2 rounded-lg transition-colors"
+                                <button
+                                  type="button"
+                                  onClick={() => respondToInvite(inv.id, true)}
+                                  className="kl-press flex-1 rounded-full bg-gray-900 py-2 text-xs font-semibold text-white transition-colors hover:bg-gray-800 dark:bg-white dark:text-gray-900"
                                 >
-                                  Kabul Et
+                                  Kabul et
                                 </button>
-                                <button 
-                                  onClick={() => respondToInvite(inv.id, false)} 
-                                  className="flex-1 bg-gray-200 dark:bg-gray-800 hover:bg-red-100 dark:hover:bg-red-900/30 text-gray-700 dark:text-gray-300 hover:text-red-600 text-[10px] font-black uppercase tracking-wider py-2 rounded-lg transition-colors"
+                                <button
+                                  type="button"
+                                  onClick={() => respondToInvite(inv.id, false)}
+                                  className="kl-press flex-1 rounded-full bg-gray-100 py-2 text-xs font-semibold text-gray-700 transition-colors hover:bg-red-50 hover:text-red-600 dark:bg-white/10 dark:text-gray-200"
                                 >
                                   Reddet
                                 </button>
@@ -741,146 +808,60 @@ export default function Navbar() {
                       </div>
                     )}
 
+                    <div className="flex gap-1 px-3 pt-3">
+                      {[
+                        { id: 'activity', label: 'Aktivite', count: activityNotifs.length },
+                        { id: 'social', label: 'Sosyal', count: socialNotifs.length },
+                      ].map(tab => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setNotifTab(tab.id)}
+                          className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
+                            notifTab === tab.id
+                              ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900'
+                              : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-white/5'
+                          }`}
+                        >
+                          {tab.label}
+                          <span className={`text-xs ${notifTab === tab.id ? 'opacity-70' : 'text-gray-400'}`}>{tab.count}</span>
+                        </button>
+                      ))}
+                    </div>
 
-                    <div className="flex flex-col md:flex-row md:divide-x dark:divide-white/5 h-[65vh] md:h-[400px]">
-
-                      {/* SOL TARA (AKTİVİTELER) */}
-                      <div className="flex-1 overflow-y-auto no-scrollbar h-1/2 md:h-auto">
-                        <div className="p-3 md:p-4 bg-gray-50/50 dark:bg-white/[0.02] sticky top-0 backdrop-blur-sm z-10">
-                          <p className="text-[8px] font-black uppercase text-red-600 tracking-[0.2em] flex items-center gap-2">
-                            🔔 Aktiviteler
+                    <div className="min-h-[200px] flex-1 overflow-y-auto overscroll-contain p-2">
+                      {visibleNotifs.length === 0 ? (
+                        <div className="flex h-full min-h-[200px] flex-col items-center justify-center text-center">
+                          <NavIcon name={notifTab === 'social' ? 'users' : 'bell'} className="mb-3 h-8 w-8 text-gray-300 dark:text-gray-600" />
+                          <p className="text-sm text-gray-500">
+                            {notifTab === 'social' ? 'Son 7 günde sosyal aktivite yok' : 'Son 7 günde aktivite yok'}
                           </p>
                         </div>
-                        <div className="p-2 md:p-3 space-y-2">
-                          {activityNotifs.length === 0 ? (
-                            <div className="text-center py-8 md:py-12">
-                              <span className="text-2xl md:text-3xl block mb-2 opacity-20">😴</span>
-                              <p className="text-[8px] md:text-[9px] text-gray-400 italic">Son 7 günde aktivite yok</p>
-                            </div>
-                          ) : activityNotifs.map(n => (
-                            <Link
-                              key={n.id}
-                              href={getNotificationLink(n)}
-                              onClick={() => setShowNotifs(false)}
-                              className="relative block p-2.5 md:p-3 rounded-xl md:rounded-2xl transition-all group hover:scale-[1.02] bg-gray-50 dark:bg-white/5 hover:bg-red-50 dark:hover:bg-red-950/20 pr-8"
-                            >
-                              <div className="flex items-start gap-2 md:gap-3">
-                                <div className="w-7 h-7 md:w-8 md:h-8 rounded-full bg-red-600/10 flex items-center justify-center shrink-0">
-                                  <span className="text-xs">{getNotificationIcon(n)}</span>
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <p className="text-[9px] md:text-[10px] font-bold leading-relaxed">
-                                    <span className="text-red-600 font-black">@{n.actor_username}</span>
-                                    {' '}
-                                    {getNotificationText(n)}
-                                  </p>
-                                  {n.book_title && (
-                                    <p className="text-[8px] md:text-[9px] text-gray-500 mt-1 truncate italic">
-                                      “{n.book_title}
-                                      {n.chapter_title && ` - ${n.chapter_title}`}”
-                                    </p>
-                                  )}
-                                  <p className="text-[7px] md:text-[8px] text-gray-400 mt-1">
-                                    {new Date(n.created_at).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                                  </p>
-                                </div>
-                              </div>
-                              {/* 🗑️ SİLME BUTONU */}
-                              <button
-                                onClick={(e) => deleteNotification(e, n.id)}
-                                // 👇 DEĞİŞİKLİKLER: 
-                                // 1. 'top-3 right-3' yerine 'top-2 right-2' (Yukarı ve sağa çektik)
-                                // 2. 'w-7 h-7' yerine 'w-6 h-6' (Mobilde küçülttük, kibar oldu)
-                                className="absolute top-2 right-2 w-6 h-6 md:w-8 md:h-8 flex items-center justify-center rounded-full bg-white dark:bg-zinc-900 border border-gray-200 dark:border-white/10 text-gray-400 hover:bg-red-600 hover:text-white hover:border-red-600 transition-all duration-200 z-20 shadow-sm opacity-100 md:opacity-0 group-hover:opacity-100"
-                                title="Bildirimi Sil"
-                              >
-                                {/* İkon boyutunu da mobilde 3 (12px), masaüstünde 4 (16px) yaptık */}
-                                <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3 md:w-4 md:h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                  <path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                                </svg>
-                              </button>
-                            </Link>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* SAĞ TARAF (SOSYAL) */}
-                      <div className="flex-1 overflow-y-auto no-scrollbar bg-gray-50/30 dark:bg-white/[0.01] border-t md:border-t-0 dark:border-white/5 h-1/2 md:h-auto">
-                        <div className="p-3 md:p-4 bg-blue-50/50 dark:bg-blue-950/10 sticky top-0 backdrop-blur-sm z-10">
-                          <p className="text-[8px] font-black uppercase text-blue-600 tracking-[0.2em] flex items-center gap-2">
-                            👥 Sosyal
-                          </p>
-                        </div>
-                        <div className="p-2 md:p-3 space-y-2">
-                          {socialNotifs.length === 0 ? (
-                            <div className="text-center py-8 md:py-12">
-                              <span className="text-2xl md:text-3xl block mb-2 opacity-20">🫥</span>
-                              <p className="text-[8px] md:text-[9px] text-gray-400 italic">Son 7 günde sosyal aktivite yok</p>
-                            </div>
-                          ) : socialNotifs.map(n => (
-                            <Link
-                              key={n.id}
-                              href={getNotificationLink(n)}
-                              onClick={() => setShowNotifs(false)}
-                              className="relative block p-2.5 md:p-3 rounded-xl md:rounded-2xl transition-all group hover:scale-[1.02] bg-white dark:bg-white/5 hover:bg-blue-50 dark:hover:bg-blue-950/20 pr-8"
-                            >
-                              <div className="flex items-start gap-2 md:gap-3">
-                                <div className="w-7 h-7 md:w-8 md:h-8 rounded-full bg-blue-600/10 flex items-center justify-center shrink-0 font-black text-blue-600 text-xs">
-                                  {n.actor_username?.[0]?.toUpperCase() || 'U'}
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <p className="text-[9px] md:text-[10px] font-bold leading-relaxed">
-                                    <span className="text-blue-600 font-black">@{n.actor_username}</span>
-                                    {' '}
-                                    {getNotificationText(n)}
-                                  </p>
-                                  {n.pano_title && (
-                                    <p className="text-[8px] md:text-[9px] text-gray-500 mt-1 truncate italic">
-                                      “{n.pano_title}”
-                                    </p>
-                                  )}
-                                  <p className="text-[7px] md:text-[8px] text-gray-400 mt-1">
-                                    {new Date(n.created_at).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                                  </p>
-                                </div>
-                              </div>
-                              {/* 🗑️ SİLME BUTONU */}
-                              <button
-                                onClick={(e) => deleteNotification(e, n.id)}
-                                // 👇 DEĞİŞİKLİKLER: 
-                                // 1. 'top-3 right-3' yerine 'top-2 right-2' (Yukarı ve sağa çektik)
-                                // 2. 'w-7 h-7' yerine 'w-6 h-6' (Mobilde küçülttük, kibar oldu)
-                                className="absolute top-2 right-2 w-6 h-6 md:w-8 md:h-8 flex items-center justify-center rounded-full bg-white dark:bg-zinc-900 border border-gray-200 dark:border-white/10 text-gray-400 hover:bg-red-600 hover:text-white hover:border-red-600 transition-all duration-200 z-20 shadow-sm opacity-100 md:opacity-0 group-hover:opacity-100"
-                                title="Bildirimi Sil"
-                              >
-                                {/* İkon boyutunu da mobilde 3 (12px), masaüstünde 4 (16px) yaptık */}
-                                <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3 md:w-4 md:h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                  <path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                                </svg>
-                              </button>
-                            </Link>
-                          ))}
-                        </div>
-                      </div>
+                      ) : (
+                        visibleNotifs.map(n => renderNotification(n, notifTab))
+                      )}
                     </div>
                   </div>
                 )}
               </div>
 
               {/* PROFİL MENÜSÜ */}
-              <div className="relative" ref={profileMenuRef}>
+              <div className="relative ml-1" ref={profileMenuRef}>
                 <button
+                  type="button"
                   onClick={() => setShowProfileMenu(!showProfileMenu)}
-                  className="w-9 h-9 md:w-11 md:h-11 rounded-full bg-red-600 flex items-center justify-center text-white font-black text-[10px] md:text-xs uppercase hover:scale-110 transition-transform overflow-hidden shadow-lg border-2 border-transparent hover:border-red-400"
+                  className="kl-press flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-red-600 text-xs font-bold uppercase text-white ring-2 ring-transparent transition-all hover:ring-red-600/30 md:h-10 md:w-10"
+                  aria-label="Profil menüsü"
+                  aria-expanded={showProfileMenu}
                 >
                   {userProfile?.avatar_url && userProfile.avatar_url.includes('http') ? (
                     <Image
                       src={userProfile.avatar_url}
                       alt="Profil"
-                      width={44}
-                      height={44}
+                      width={40}
+                      height={40}
                       unoptimized
-                      className="w-full h-full object-cover"
+                      className="h-full w-full object-cover"
                       priority
                     />
                   ) : (
@@ -889,76 +870,56 @@ export default function Navbar() {
                 </button>
 
                 {showProfileMenu && (
-                  <div className="absolute top-14 right-0 w-60 bg-white dark:bg-[#0a0a0a] border dark:border-white/10 rounded-2xl shadow-2xl overflow-hidden z-[150] animate-in fade-in slide-in-from-top-2 duration-200">
-                    <div className="px-5 py-4 border-b dark:border-white/5 bg-gray-50 dark:bg-white/5">
-                      <p className="text-xs font-bold text-gray-900 dark:text-white truncate">
+                  <div className="animate-pop-in absolute right-0 top-12 z-[150] w-64 overflow-hidden rounded-2xl border border-[color:var(--kl-border)] bg-[color:var(--kl-surface)] shadow-2xl">
+                    <div className="border-b border-[color:var(--kl-border)] px-4 py-3.5">
+                      <p className="truncate text-sm font-semibold text-gray-900 dark:text-white">
                         {userProfile?.username || user.email.split('@')[0]}
                       </p>
-                      <p className="text-[9px] text-gray-500 truncate">{user.email}</p>
+                      <p className="truncate text-xs text-gray-500">{user.email}</p>
                     </div>
 
-                    <div className="p-2 space-y-1">
-                      <Link
-                        href="/profil"
-                        onClick={() => setShowProfileMenu(false)}
-                        className="flex items-center gap-3 w-full px-4 py-3 text-[11px] font-bold uppercase text-gray-600 dark:text-gray-300 hover:bg-red-50 dark:hover:bg-red-900/10 hover:text-red-600 rounded-xl transition-colors"
-                      >
-                        <span>👤</span> Profil
-                      </Link>
+                    <div className="p-1.5">
+                      {[
+                        { href: '/profil', label: 'Profilim', icon: 'user' },
+                        { href: '/ayarlar', label: 'Ayarlar', icon: 'settings' },
+                        { href: '/kurallar', label: 'Topluluk Kuralları', icon: 'rules' },
+                        { href: '/kvkk', label: 'KVKK Metni', icon: 'shield' },
+                        { href: '/iletisim', label: 'Destek ve İletişim', icon: 'help' },
+                      ].map(item => (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          onClick={() => setShowProfileMenu(false)}
+                          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-gray-700 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-gray-200 dark:hover:bg-white/5 dark:hover:text-white"
+                        >
+                          <NavIcon name={item.icon} className="h-[18px] w-[18px] text-gray-400" />
+                          {item.label}
+                        </Link>
+                      ))}
 
                       <Link
                         href="/premium"
                         onClick={() => setShowProfileMenu(false)}
-                        className="flex items-center gap-3 w-full px-4 py-3 text-[11px] font-black uppercase text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-500/10 rounded-xl transition-colors"
+                        className="mt-1 flex w-full items-center gap-3 rounded-xl bg-gradient-to-r from-amber-50 to-orange-50 px-3 py-2.5 text-sm font-semibold text-amber-800 transition-colors hover:from-amber-100 hover:to-orange-100 dark:from-amber-400/10 dark:to-orange-400/5 dark:text-amber-300"
                       >
-                        <span className="relative h-5 w-5 overflow-hidden rounded-full border border-amber-300">
-                          <Image src="/labcoin.jpg" alt="" fill sizes="20px" className="object-cover" />
+                        <span className="relative h-[18px] w-[18px] overflow-hidden rounded-full ring-1 ring-amber-300">
+                          <Image src="/labcoin.jpg" alt="" fill sizes="18px" className="object-cover" />
                         </span>
                         Plus / Premium
                       </Link>
 
-                      <Link
-                        href="/ayarlar"
-                        onClick={() => setShowProfileMenu(false)}
-                        className="flex items-center gap-3 w-full px-4 py-3 text-[11px] font-bold uppercase text-gray-600 dark:text-gray-300 hover:bg-red-50 dark:hover:bg-red-900/10 hover:text-red-600 rounded-xl transition-colors"
-                      >
-                        <span>⚙️</span> Ayarlar
-                      </Link>
-
-                      <Link
-                        href="/kurallar"
-                        onClick={() => setShowProfileMenu(false)}
-                        className="flex items-center gap-3 w-full px-4 py-3 text-[11px] font-bold uppercase text-gray-600 dark:text-gray-300 hover:bg-red-50 dark:hover:bg-red-900/10 hover:text-red-600 rounded-xl transition-colors"
-                      >
-                        <span>📜</span> Topluluk Kuralları
-                      </Link>
-
-                      <Link
-                        href="/kvkk"
-                        onClick={() => setShowProfileMenu(false)}
-                        className="flex items-center gap-3 w-full px-4 py-3 text-[11px] font-bold uppercase text-gray-600 dark:text-gray-300 hover:bg-red-50 dark:hover:bg-red-900/10 hover:text-red-600 rounded-xl transition-colors"
-                      >
-                        <span>🔒</span> KVKK Metni
-                      </Link>
-
-                      <Link
-                        href="/iletisim"
-                        onClick={() => setShowProfileMenu(false)}
-                        className="flex items-center gap-3 w-full px-4 py-3 text-[11px] font-bold uppercase text-gray-600 dark:text-gray-300 hover:bg-red-50 dark:hover:bg-red-900/10 hover:text-red-600 rounded-xl transition-colors"
-                      >
-                        <span>🛟</span> Destek ve İletişim
-                      </Link>
-
-                      <div className="h-px bg-gray-100 dark:bg-white/5 my-1" />
+                      <div className="my-1.5 h-px bg-[color:var(--kl-border)]" />
 
                       <button
+                        type="button"
                         onClick={() => {
                           setShowProfileMenu(false);
                           handleLogout();
                         }}
-                        className="flex items-center gap-3 w-full px-4 py-3 text-[11px] font-black uppercase text-red-600 hover:bg-red-50 dark:hover:bg-red-900/10 rounded-xl transition-colors text-left"
+                        className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-red-600 transition-colors hover:bg-red-50 dark:hover:bg-red-500/10"
                       >
-                        <span>🚪</span> Çıkış Yap
+                        <NavIcon name="logout" className="h-[18px] w-[18px]" />
+                        Çıkış yap
                       </button>
                     </div>
                   </div>
@@ -966,133 +927,51 @@ export default function Navbar() {
               </div>
             </>
           ) : (
-            <Link href="/giris" className="bg-black dark:bg-white text-white dark:text-black px-4 md:px-6 py-2 md:py-2.5 rounded-full text-[9px] md:text-[10px] font-black uppercase hover:scale-105 transition-transform">
-              Giriş
-            </Link>
+            <NextLink
+              href="/giris"
+              className="kl-press ml-1 rounded-full bg-gray-900 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-gray-800 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-100"
+            >
+              Giriş yap
+            </NextLink>
           )}
 
           <button
-            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-            className="w-9 h-9 md:w-11 md:h-11 flex items-center justify-center rounded-full bg-gray-100 dark:bg-white/5 hover:scale-110 transition-transform text-base md:text-xl"
+            type="button"
+            onClick={() => setTheme(isDark ? 'light' : 'dark')}
+            className={iconButton}
+            aria-label={isDark ? 'Aydınlık temaya geç' : 'Karanlık temaya geç'}
           >
-            {theme === 'dark' ? '☀️' : '🌙'}
+            <span className="relative block h-5 w-5">
+              <NavIcon
+                name="sun"
+                className={`absolute inset-0 h-5 w-5 transition-all duration-500 ease-smooth ${isDark ? 'rotate-0 scale-100 opacity-100' : '-rotate-90 scale-50 opacity-0'}`}
+              />
+              <NavIcon
+                name="moon"
+                className={`absolute inset-0 h-5 w-5 transition-all duration-500 ease-smooth ${isDark ? 'rotate-90 scale-50 opacity-0' : 'rotate-0 scale-100 opacity-100'}`}
+              />
+            </span>
           </button>
         </div>
       </div>
 
+      {/* ARAMA - Mobil */}
       {showMobileSearch && (
-        <div ref={mobileSearchRef} className="md:hidden fixed top-16 left-0 w-full bg-white dark:bg-black border-b dark:border-white/10 p-3 z-[200] animate-in slide-in-from-top-2 duration-200">
-          <div className="max-w-7xl mx-auto">
-            <div className="relative">
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleSearchTrigger()}
-                placeholder="Eser veya yazar ara..."
-                className="w-full h-11 bg-gray-50 dark:bg-white/5 border dark:border-white/5 rounded-full pl-6 pr-12 text-sm outline-none transition-all focus:ring-2 focus:ring-red-600/20"
-                autoFocus
-              />
-              <button
-                onClick={handleSearchTrigger}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-red-600 transition-colors z-10"
-              >
-                🔍
-              </button>
-            </div>
-
-            {showSearch && (
-              <div className="mt-3 bg-white dark:bg-[#0f0f0f] border dark:border-white/10 rounded-2xl shadow-2xl overflow-hidden relative z-[210]">
-                {searchResults.books.length === 0 && searchResults.users.length === 0 ? (
-                  <div className="p-6 text-center">
-                    <span className="text-3xl mb-2 block">📚</span>
-                    <p className="text-[10px] text-gray-400 uppercase tracking-widest font-black">Sonuç bulunamadı</p>
-                  </div>
-                ) : (
-                  <div className="max-h-[300px] overflow-y-auto">
-                    {searchResults.books.length > 0 && (
-                      <div className="p-3">
-                        <p className="text-[8px] font-black uppercase text-gray-400 mb-2 px-3 tracking-widest">Eserler</p>
-                        {searchResults.books.map(b => (
-                          <Link
-                            key={b.id}
-                            href={`/kitap/${b.id}`}
-                            onClick={() => { setShowSearch(false); setShowMobileSearch(false); setQuery(''); }}
-                            className="flex items-center gap-3 p-3 hover:bg-gray-50 dark:hover:bg-white/5 rounded-xl transition-all group"
-                          >
-                            <div className="relative w-8 h-12 shrink-0 rounded overflow-hidden shadow-sm border dark:border-white/10">
-                              <BookCoverImage
-                                src={b.cover_url}
-                                alt={b.title}
-                                fill
-                                className="object-cover"
-                                sizes="32px"
-                              />
-                            </div>
-                           <div className="flex-1 min-w-0">
-                                <p className="text-xs font-bold truncate group-hover:text-red-600 transition-colors">{b.title}</p>
-                                <div className="flex flex-col mt-0.5 gap-0.5 text-[9px] text-gray-400 uppercase tracking-widest">
-                                  <Username
-                                    username={b.username}
-                                    isAdmin={b.is_admin}
-                                    isPremium={b.author_role === 'premium'}
-                                  />
-                                  {b.co_author_name && (
-                                    <Username
-                                      username={b.co_author_name}
-                                      isAdmin={b.co_author_is_admin}
-                                      isPremium={b.co_author_role === 'premium'}
-                                    />
-                                  )}
-                                </div>
-                              </div>
-                          </Link>
-                        ))}
-                      </div>
-                    )}
-
-                    {searchResults.users.length > 0 && (
-                      <div className="p-3 border-t dark:border-white/5">
-                        <p className="text-[8px] font-black uppercase text-gray-400 mb-2 px-3 tracking-widest">Yazarlar</p>
-                        {searchResults.users.map(u => (
-                          <Link
-                            key={u.id}
-                            href={`/yazar/${u.username}`}
-                            onClick={() => { setShowSearch(false); setShowMobileSearch(false); setQuery(''); }}
-                            className="flex items-center gap-3 p-3 hover:bg-gray-50 dark:hover:bg-white/5 rounded-xl transition-all group"
-                          >
-                            <div className="relative w-10 h-10 rounded-full overflow-hidden bg-red-600/10 flex items-center justify-center font-black text-red-600 text-sm shrink-0">
-                              {u.avatar_url && u.avatar_url.includes('http') ? (
-                                <Image
-                                  src={u.avatar_url}
-                                  alt={u.username}
-                                  fill
-                                  unoptimized
-                                  sizes="40px"
-                                  className="object-cover"
-                                />
-                              ) : (
-                                u.username[0].toUpperCase()
-                              )}
-                            </div>
-                            <div className="flex-1">
-                              <Username
-                                username={u.username}
-                                isAdmin={u.is_admin}
-                                isPremium={u.role === 'premium'}
-                                className="text-xs font-bold group-hover:text-red-600 transition-colors"
-                              />
-                              {u.full_name && <p className="text-[9px] text-gray-400">{u.full_name}</p>}
-                            </div>
-                          </Link>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+        <div ref={mobileSearchRef} className="kl-glass animate-pop-in fixed left-0 top-16 z-[200] w-full border-b border-[color:var(--kl-border)] p-3 md:hidden">
+          <div className="relative">
+            <NavIcon name="search" className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSearchTrigger()}
+              placeholder="Eser veya yazar ara"
+              aria-label="Eser veya yazar ara"
+              className="h-11 w-full rounded-full border border-[color:var(--kl-border)] bg-[color:var(--kl-surface)] pl-11 pr-4 text-base text-gray-900 outline-none transition-shadow focus:shadow-md dark:text-white"
+              autoFocus
+            />
           </div>
+          {showSearch && <div className="mt-2">{renderSearchResults()}</div>}
         </div>
       )}
     </nav>
