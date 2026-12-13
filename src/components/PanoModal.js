@@ -10,6 +10,8 @@ import Image from 'next/image';
 
 import BookCoverImage from '@/components/BookCoverImage';
 import CommentLikeButton from '@/components/CommentLikeButton';
+import HiddenByBlock from '@/components/HiddenByBlock';
+import { friendlyModerationError, reportContent, useBlocks } from '@/lib/blocks';
 
 // Bu yorum sadece commit için eklendi; çalışma mantığı değişmedi.
 export default function PanoModal({ 
@@ -21,6 +23,7 @@ export default function PanoModal({
   isOwner = false,
   onDelete = null 
 }) {
+  const { isHidden, hiddenKind, isBlocked, blockUser } = useBlocks();
   const [panoLikes, setPanoLikes] = useState(0);
   const [hasLiked, setHasLiked] = useState(false);
   const [panoComments, setPanoComments] = useState([]);
@@ -330,7 +333,7 @@ export default function PanoModal({
         setNewComment(content);
         setReplyTo(targetReplyTo);
         setReplyToUsername(targetReplyToUsername);
-        toast.error('Hata oluştu!');
+        toast.error(friendlyModerationError(error, 'Hata oluştu!'));
         return;
       }
 
@@ -479,6 +482,21 @@ export default function PanoModal({
   }
 
   const CommentItem = ({ comment, isReply = false }) => {
+    const commentAuthorName = comment.profiles?.username || comment.username;
+    const isOwnComment = user && (comment.user_id === user.id || comment.user_email === user.email);
+    if (!isOwnComment && isHidden(comment.user_id, commentAuthorName)) {
+      return (
+        <div className={isReply ? 'ml-11' : ''}>
+          <HiddenByBlock kind={hiddenKind(comment.user_id, commentAuthorName)} compact>
+            <CommentItemBody comment={comment} isReply={isReply} />
+          </HiddenByBlock>
+        </div>
+      );
+    }
+    return <CommentItemBody comment={comment} isReply={isReply} />;
+  };
+
+  const CommentItemBody = ({ comment, isReply = false }) => {
     const canDelete = isAdmin || isOwner || (user && user.email === comment.user_email);
     
     const displayAvatar = comment.profiles?.avatar_url;
@@ -520,6 +538,16 @@ export default function PanoModal({
                   <button onClick={() => handleDeleteComment(comment.id)} className="text-[9px] text-red-600 hover:underline font-bold uppercase">SİL</button>
                 ) : (
                   <button onClick={() => handleReportComment(comment.id, comment.content)} className="text-[9px] text-gray-400 hover:text-red-600 font-bold uppercase">RAPOR</button>
+                )}
+                {comment.user_id && user && comment.user_id !== user.id && !adminEmails.includes(comment.user_email) && !isBlocked(comment.user_id) && (
+                  <button
+                    onClick={() => {
+                      if (confirm(`@${displayUsername} engellensin mi?`)) blockUser({ id: comment.user_id, username: displayUsername });
+                    }}
+                    className="text-[9px] text-gray-400 hover:text-red-600 font-bold uppercase"
+                  >
+                    ENGELLE
+                  </button>
                 )}
               </div>
             )}
@@ -818,6 +846,26 @@ export default function PanoModal({
                  )}
                  {isOwner && <Link href={`/pano-duzenle/${selectedPano.id}`} className="bg-blue-600 text-white font-black text-[10px] px-4 py-3 rounded-xl uppercase">DÜZENLE</Link>}
                  {(isAdmin || isOwner) && <button onClick={handleDeletePano} className="bg-black dark:bg-white text-white dark:text-black font-black text-[10px] px-4 py-3 rounded-xl uppercase">SİL</button>}
+                 {user && !isOwner && (
+                   <button
+                     onClick={() => reportContent({ type: 'pano', id: selectedPano.id, snapshot: `${selectedPano.title || ''} — ${selectedPano.content || ''}` })}
+                     className="bg-gray-100 dark:bg-white/5 text-gray-500 hover:text-red-600 font-black text-[10px] px-4 py-3 rounded-xl uppercase"
+                   >
+                     ŞİKAYET ET
+                   </button>
+                 )}
+                 {user && !isOwner && (selectedPano.user_id || ownerProfile?.id) && !adminEmails.includes(ownerEmail) && !isBlocked(selectedPano.user_id || ownerProfile?.id) && (
+                   <button
+                     onClick={async () => {
+                       if (!confirm(`@${ownerUsername} engellensin mi? Panolarını ve yorumlarını görmezsin.`)) return;
+                       const ok = await blockUser({ id: selectedPano.user_id || ownerProfile?.id, username: ownerUsername });
+                       if (ok) onClose?.();
+                     }}
+                     className="bg-gray-100 dark:bg-white/5 text-gray-500 hover:text-red-600 font-black text-[10px] px-4 py-3 rounded-xl uppercase"
+                   >
+                     ENGELLE
+                   </button>
+                 )}
               </div>
             </div>
           </div>

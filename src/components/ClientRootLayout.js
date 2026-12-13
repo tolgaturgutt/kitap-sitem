@@ -10,6 +10,7 @@ import MobileNav from "@/components/MobileNav";
 import NavProgress from "@/components/NavProgress";
 import AppSidebar from "@/components/AppSidebar";
 import BanKontrol from "@/components/BanKontrol";
+import { BlockProvider } from "@/lib/blocks";
 import WarningSystem from "@/components/WarningSystem";
 import PushSetup from "@/components/PushSetup";
 import RefreshWrapper from "@/components/RefreshWrapper";
@@ -278,6 +279,7 @@ useEffect(() => {
       </head>
       <body className={`${inter.variable} ${jakarta.variable} ${literata.variable} ${inter.className} bg-paper text-gray-900 transition-colors duration-300 dark:bg-night dark:text-gray-100`}>
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} storageKey="kitaplab-tema">
+        <BlockProvider>
           <NavProgress />
           <Toaster
             position="top-center"
@@ -326,6 +328,7 @@ useEffect(() => {
             {!hideNavbar && <Footer />}
           </div>
           {!hideNavbar && <MobileNav />}
+        </BlockProvider>
         </ThemeProvider>
       </body>
     </html>

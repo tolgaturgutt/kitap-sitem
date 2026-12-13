@@ -46,6 +46,21 @@ function DocumentModal({ isOpen, onClose, title, content }) {
 }
 
 // ANA GİRİŞ SAYFASI
+// Yasaklı hesap için giriş ekranı mesajı (bitiş tarihi ile). onlyIfActive: süresi
+// dolmuş banlarda boş döner.
+async function banNoticeText(email, onlyIfActive = false) {
+  try {
+    const { data } = await supabase.rpc('get_ban_notice', { p_email: email });
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row?.banned) return onlyIfActive ? '' : 'Hesabınız askıya alınmıştır.';
+    if (!row.banned_until) return 'Hesabınız kalıcı olarak yasaklanmıştır.';
+    const until = new Date(row.banned_until).toLocaleString('tr-TR', { dateStyle: 'long', timeStyle: 'short' });
+    return `Hesabınız ${until} tarihine kadar yasaklıdır.`;
+  } catch {
+    return onlyIfActive ? 'Hesabınız askıya alınmıştır.' : 'Hesabınız askıya alınmıştır.';
+  }
+}
+
 export default function GirisSayfasi() {
   const [loginInput, setLoginInput] = useState(''); 
   const [password, setPassword] = useState('');
@@ -262,6 +277,11 @@ setAgreed(false);
             throw new Error('Giriş yapabilmek için lütfen mailinize gelen onay linkine tıklayınız. 📧');
           }
 
+          // Hesap yasaklıysa (Supabase giriş yasağı) bitiş tarihini göster
+          if (/banned/i.test(error.message)) {
+            throw new Error(await banNoticeText(finalEmail));
+          }
+
           // Diğer durumlarda (şifre yanlışsa vs.)
           throw new Error('Giriş bilgileri hatalı.');
         }
@@ -269,8 +289,12 @@ setAgreed(false);
         const profile = await ensureUserProfile(supabase, data.user);
 
         if (profile?.is_banned) {
-          await supabase.auth.signOut();
-          throw new Error('Hesabınız askıya alınmıştır.');
+          // Süreli banın süresi dolmuşsa giriş serbest
+          const notice = await banNoticeText(finalEmail, true);
+          if (notice) {
+            await supabase.auth.signOut();
+            throw new Error(notice);
+          }
         }
 
         document.cookie = "site_erisim=acik; path=/; max-age=604800; SameSite=Strict";

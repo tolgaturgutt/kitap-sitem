@@ -9,8 +9,10 @@ import Username from '@/components/Username';
 import PanoModal from '@/components/PanoModal'; // ✅ MODAL IMPORT EDİLDİ
 
 import BookCoverImage from '@/components/BookCoverImage';
+import { useBlocks } from '@/lib/blocks';
 
 export default function TumPanolar() {
+  const { isHidden } = useBlocks();
   const [user, setUser] = useState(null);
   const [panos, setPanos] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -147,7 +149,7 @@ export default function TumPanolar() {
           {panos.length === 0 ? (
             <div className="text-center py-20 text-gray-500 italic">Son 24 saatte hiç pano oluşturulmamış.</div>
           ) : (
-            panos.map(pano => (
+            panos.filter((pano) => !isHidden(pano.user_id, pano.username)).map(pano => (
               <div 
                 key={pano.id} 
                 onClick={() => setSelectedPano(pano)}

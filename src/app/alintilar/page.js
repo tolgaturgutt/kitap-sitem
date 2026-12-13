@@ -6,8 +6,10 @@ import QuoteCard from '@/components/QuoteCard';
 import QuoteModal from '@/components/QuoteModal';
 import { getAdminEmails } from '@/lib/admins';
 import { fetchBookQuotes } from '@/lib/quotes';
+import { useBlocks } from '@/lib/blocks';
 
 export default function AlintilarPage() {
+  const { isHidden } = useBlocks();
   const [user, setUser] = useState(null);
   const [quotes, setQuotes] = useState([]);
   const [adminEmails, setAdminEmails] = useState([]);
@@ -90,7 +92,7 @@ export default function AlintilarPage() {
           </div>
         ) : quotes.length ? (
           <div className="grid gap-4 md:grid-cols-2">
-            {quotes.map((quote) => <QuoteCard key={quote.id} quote={quote} onClick={setSelectedQuote} adminEmails={adminEmails} />)}
+            {quotes.filter((quote) => !isHidden(quote.user_id, quote.profile?.username)).map((quote) => <QuoteCard key={quote.id} quote={quote} onClick={setSelectedQuote} adminEmails={adminEmails} />)}
           </div>
         ) : (
           <div className="rounded-3xl border border-dashed p-12 text-center text-gray-500 dark:border-white/10">Son 24 saatte hiç alıntı paylaşılmamış.</div>

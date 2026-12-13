@@ -75,6 +75,9 @@ export async function POST(request) {
       is_read: false,
       created_at: comment.created_at,
     }).select('id').single();
+    if (error?.code === 'PGRST116') {
+      return NextResponse.json({ ok: true, skipped: 'blocked' }); // alici, bildirimi tetikleyeni engellemis
+    }
     if (error) throw error;
     return NextResponse.json({ ok: true, notification_id: notification.id });
   } catch (error) {

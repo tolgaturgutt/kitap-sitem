@@ -7,13 +7,17 @@ import QuoteCard from '@/components/QuoteCard';
 import QuoteModal from '@/components/QuoteModal';
 import { SectionHeader, ShelfArrows } from '@/components/Shelf';
 import { fetchBookQuotes } from '@/lib/quotes';
+import { useBlocks } from '@/lib/blocks';
 
 function Link(props) {
   return <NextLink prefetch={false} {...props} />;
 }
 
 export default function QuoteCarousel({ user, adminEmails = [] }) {
-  const [quotes, setQuotes] = useState([]);
+  const { isHidden } = useBlocks();
+  const [allQuotes, setQuotes] = useState([]);
+  // Engellenen / içeriği gizlenen kullanıcıların alıntıları gösterilmez
+  const quotes = useMemo(() => allQuotes.filter((q) => !isHidden(q.user_id, q.profile?.username)), [allQuotes, isHidden]);
   const [selectedQuote, setSelectedQuote] = useState(null);
   const scrollRef = useRef(null);
 

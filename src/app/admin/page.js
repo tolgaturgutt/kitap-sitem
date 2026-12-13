@@ -7,6 +7,8 @@ import Link from 'next/link';
 import toast from 'react-hot-toast';
 import imageCompression from 'browser-image-compression';
 import AdminRewardedAdStats from '@/components/AdminRewardedAdStats';
+import AdminBanDialog, { formatBanUntil, isCurrentlyBanned } from '@/components/AdminBanDialog';
+import AdminWarnedUsers from '@/components/AdminWarnedUsers';
 
 // --- İKONLAR ---
 const Icons = {
@@ -19,7 +21,7 @@ const Icons = {
 };
 
 const getTargetEmoji = (type) => {
-  const map = { 'user': '👤', 'comment': '💬', 'book': '📖', 'review': '⭐', 'chapter': '📄', 'default': '🎯' };
+  const map = { 'user': '👤', 'comment': '💬', 'book': '📖', 'review': '⭐', 'chapter': '📄', 'pano': '📌', 'pano_comment': '📌', 'quote': '❝', 'quote_comment': '❝', 'default': '🎯' };
   return map[type] || map.default;
 };
 
@@ -67,6 +69,7 @@ export default function AdminPanel() {
   const [totalUsers, setTotalUsers] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [loadingUsers, setLoadingUsers] = useState(false);
+  const [banTarget, setBanTarget] = useState(null);
 
   // 3. ŞİKAYETLER
   const [reports, setReports] = useState([]);
@@ -401,10 +404,8 @@ const [loadingEvents, setLoadingEvents] = useState(false);
     }
   }
 
-  async function toggleBan(userId, currentStatus) {
-    if (!confirm(currentStatus ? "Yasak kalksın mı?" : "Banlansın mı?")) return;
-    const { error } = await supabase.from('profiles').update({ is_banned: !currentStatus }).eq('id', userId);
-    if (!error) { toast.success('İşlem tamam'); fetchUsers(searchQuery, page); }
+  function toggleBan(user) {
+    setBanTarget(user);
   }
 
   async function updateReportStatus(id, status) {
@@ -857,6 +858,14 @@ const [loadingEvents, setLoadingEvents] = useState(false);
 
           {activeTab === 'kullanicilar' && (
             <div className="space-y-8">
+              <AdminWarnedUsers onBan={(u) => setBanTarget(u)} />
+              {banTarget && (
+                <AdminBanDialog
+                  target={banTarget}
+                  onClose={() => setBanTarget(null)}
+                  onDone={() => fetchUsers(searchQuery, page)}
+                />
+              )}
               <div className="relative">
                 <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none text-gray-400"><Icons.Search /></div>
                 <input type="text" placeholder="KULLANICI ARA..." value={searchQuery} onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }} className="w-full pl-12 pr-6 py-5 bg-gray-50 dark:bg-black/20 border-2 border-transparent focus:border-red-600 rounded-2xl dark:text-white font-bold text-lg outline-none transition-all uppercase" />
@@ -864,17 +873,17 @@ const [loadingEvents, setLoadingEvents] = useState(false);
 
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
                 {users.map(u => (
-                  <div key={u.id} className={`rounded-3xl p-6 border transition-all hover:shadow-xl ${u.is_banned ? 'bg-red-50 dark:bg-red-900/10 border-red-200' : 'bg-white dark:bg-white/5 border-gray-100 dark:border-white/5'}`}>
+                  <div key={u.id} className={`rounded-3xl p-6 border transition-all hover:shadow-xl ${isCurrentlyBanned(u) ? 'bg-red-50 dark:bg-red-900/10 border-red-200' : 'bg-white dark:bg-white/5 border-gray-100 dark:border-white/5'}`}>
                     <div className="flex items-center gap-4">
-                      <div className={`w-14 h-14 rounded-full flex items-center justify-center text-xl font-black text-white ${u.is_banned ? 'bg-red-600' : 'bg-gray-800'}`}>{u.username?.[0]?.toUpperCase()}</div>
+                      <div className={`w-14 h-14 rounded-full flex items-center justify-center text-xl font-black text-white ${isCurrentlyBanned(u) ? 'bg-red-600' : 'bg-gray-800'}`}>{u.username?.[0]?.toUpperCase()}</div>
                       <div className="flex-1 min-w-0">
                         <h3 className="font-black text-lg dark:text-white truncate">@{u.username}</h3>
                         <p className="text-xs font-bold text-gray-400 uppercase truncate">{u.full_name || 'İsimsiz'}</p>
                       </div>
                     </div>
                     <div className="mt-6 flex items-center justify-between border-t border-gray-100 dark:border-white/5 pt-4">
-                      <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase ${u.is_banned ? 'bg-red-100 text-red-600' : 'bg-green-100 text-green-600'}`}>{u.is_banned ? '🚫 YASAKLI' : '✅ AKTİF'}</span>
-                      <button onClick={() => toggleBan(u.id, u.is_banned)} className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase ${u.is_banned ? 'bg-green-600 text-white' : 'bg-red-600 text-white'}`}>{u.is_banned ? 'YASAĞI KALDIR' : 'BANLA'}</button>
+                      <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase ${isCurrentlyBanned(u) ? 'bg-red-100 text-red-600' : 'bg-green-100 text-green-600'}`} title={u.ban_reason || ''}>{isCurrentlyBanned(u) ? `🚫 YASAKLI · ${formatBanUntil(u)}` : '✅ AKTİF'}</span>
+                      <button onClick={() => toggleBan(u)} className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase ${isCurrentlyBanned(u) ? 'bg-green-600 text-white' : 'bg-red-600 text-white'}`}>{isCurrentlyBanned(u) ? 'YASAĞI KALDIR' : 'BANLA'}</button>
                     </div>
                   </div>
                 ))}
@@ -1017,6 +1026,28 @@ const [loadingEvents, setLoadingEvents] = useState(false);
                             if (panoComment) {
                               url = `/pano/${panoComment.pano_id}`;
                             }
+                          }
+                          else if (r.target_type === 'pano') {
+                            url = `/pano/${r.target_id}`;
+                          }
+                          else if (r.target_type === 'quote') {
+                            url = `/alintilar?quote=${r.target_id}`;
+                          }
+                          else if (r.target_type === 'quote_comment') {
+                            const { data: quoteComment } = await supabase
+                              .from('quote_comments')
+                              .select('quote_id')
+                              .eq('id', r.target_id)
+                              .maybeSingle();
+                            if (quoteComment) url = `/alintilar?quote=${quoteComment.quote_id}`;
+                          }
+                          else if (r.target_type === 'user') {
+                            const { data: reportedUser } = await supabase
+                              .from('profiles')
+                              .select('username')
+                              .eq('id', r.target_id)
+                              .maybeSingle();
+                            if (reportedUser?.username) url = `/yazar/${encodeURIComponent(reportedUser.username)}`;
                           }
 
                           if (url) {

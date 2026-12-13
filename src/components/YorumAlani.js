@@ -7,6 +7,8 @@ import Username from '@/components/Username';
 import { CommentRankBadge } from '@/components/Badges';
 import { fetchCommentBadgeCounts } from '@/lib/badges';
 import CommentLikeButton from '@/components/CommentLikeButton';
+import HiddenByBlock from '@/components/HiddenByBlock';
+import { friendlyModerationError, useBlocks } from '@/lib/blocks';
 
 const CHAPTER_COMMENTS_PAGE_SIZE = 10;
 
@@ -306,7 +308,7 @@ export default function YorumAlani({ type, targetId, bookId, paraId = null, para
           }
         }
     } else {
-        toast.error("Hata oluştu.");
+        toast.error(friendlyModerationError(error, "Hata oluştu."));
     }
     setIsSending(false);
   }
@@ -562,7 +564,24 @@ export default function YorumAlani({ type, targetId, bookId, paraId = null, para
   );
 }
 
-function CommentCard({ comment, user, isAdmin, isOwner, onReply, isReplying, onDelete, onReport, replyText, setReplyText, onSendReply, isSending, isMain, commentCount, likeInfo, isLikePending, onLike }) {
+// Engellenen / içeriği gizlenen kullanıcının yorumu yerine "gizlendi · göster" çıkar
+function CommentCard(props) {
+    const { isHidden, hiddenKind } = useBlocks();
+    const { comment, user } = props;
+    const authorName = comment.profiles?.username || comment.username;
+    const isOwn = user && user.id === comment.user_id;
+    if (!isOwn && isHidden(comment.user_id, authorName)) {
+        return (
+            <HiddenByBlock kind={hiddenKind(comment.user_id, authorName)} compact={!props.isMain}>
+                <CommentCardInner {...props} />
+            </HiddenByBlock>
+        );
+    }
+    return <CommentCardInner {...props} />;
+}
+
+function CommentCardInner({ comment, user, isAdmin, isOwner, onReply, isReplying, onDelete, onReport, replyText, setReplyText, onSendReply, isSending, isMain, commentCount, likeInfo, isLikePending, onLike }) {
+    const { isBlocked, blockUser } = useBlocks();
     const canDelete = user && (isAdmin || isOwner || user.id === comment.user_id);
     const isOwnComment = user && user.id === comment.user_id;
     const commentUsername = comment.profiles?.username || comment.username || "Anonim";
@@ -599,6 +618,18 @@ function CommentCard({ comment, user, isAdmin, isOwner, onReply, isReplying, onD
                                 <button onClick={() => onDelete(comment.id)} className="text-[9px] text-gray-400 hover:text-red-500 font-bold uppercase">Sil</button>
                             ) : (
                                 <button onClick={() => onReport(comment.id, comment.content)} className="text-[9px] text-gray-400 hover:text-red-500 font-bold uppercase">Rapor</button>
+                            )}
+                            {!isOwnComment && comment.user_id && comment.profiles?.role !== 'admin' && !isBlocked(comment.user_id) && (
+                                <button
+                                    onClick={() => {
+                                        if (confirm(`@${commentUsername} engellensin mi? Yorumlarını görmezsin ve içeriklerine yorum yapamaz.`)) {
+                                            blockUser({ id: comment.user_id, username: commentUsername });
+                                        }
+                                    }}
+                                    className="text-[9px] text-gray-400 hover:text-red-500 font-bold uppercase"
+                                >
+                                    Engelle
+                                </button>
                             )}
                         </div>
                     )}

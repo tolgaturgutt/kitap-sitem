@@ -8,6 +8,8 @@ import { supabase } from '@/lib/supabase';
 import BookCoverImage from '@/components/BookCoverImage';
 import Username from '@/components/Username';
 import CommentLikeButton from '@/components/CommentLikeButton';
+import HiddenByBlock from '@/components/HiddenByBlock';
+import { friendlyModerationError, reportContent, useBlocks } from '@/lib/blocks';
 import { createQuoteCommentNotification, createQuoteVoteNotification } from '@/lib/notifications';
 
 function Link(props) {
@@ -26,6 +28,7 @@ function ProfileUsername({ profile, fallback, ...usernameProps }) {
 }
 
 export default function QuoteModal({ quote, user, isAdmin = false, ownerIsAdmin = false, adminEmails = [], onClose, onUpdated, onDeleted }) {
+  const { isHidden, hiddenKind, isBlocked, blockUser } = useBlocks();
   const [pinning, setPinning] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
@@ -124,7 +127,7 @@ export default function QuoteModal({ quote, user, isAdmin = false, ownerIsAdmin 
     setSendingComment(true);
     const { data, error } = await supabase.from('quote_comments').insert({ quote_id: quote.id, parent_id: targetReplyTo, user_id: user.id, content }).select('id, quote_id, parent_id, user_id, content, created_at').single();
     if (error) {
-      toast.error('Yorum gönderilemedi.');
+      toast.error(friendlyModerationError(error, 'Yorum gönderilemedi.'));
     } else {
       const { data: profile } = await supabase.from('profiles').select('id, username, avatar_url, email, role').eq('id', user.id).maybeSingle();
       setComments((current) => [...current, { ...data, profile: profile || null }]);
@@ -252,6 +255,20 @@ export default function QuoteModal({ quote, user, isAdmin = false, ownerIsAdmin 
   }
 
   function CommentItem({ comment, isReply = false }) {
+    const authorName = comment.profile?.username;
+    if (user?.id !== comment.user_id && isHidden(comment.user_id, authorName)) {
+      return (
+        <div className={isReply ? 'ml-9 pl-3' : ''}>
+          <HiddenByBlock kind={hiddenKind(comment.user_id, authorName)} compact>
+            <CommentItemBody comment={comment} isReply={isReply} />
+          </HiddenByBlock>
+        </div>
+      );
+    }
+    return <CommentItemBody comment={comment} isReply={isReply} />;
+  }
+
+  function CommentItemBody({ comment, isReply = false }) {
     const commentIsAdmin = Boolean(comment.profile?.email && adminEmails.some((email) => email.toLowerCase() === comment.profile.email.toLowerCase()));
     const canDeleteComment = isAdmin || isOwner || user?.id === comment.user_id;
     const displayUsername = comment.profile?.username || 'kullanici';
@@ -272,7 +289,20 @@ export default function QuoteModal({ quote, user, isAdmin = false, ownerIsAdmin 
             {user && (canDeleteComment ? (
               <button type="button" onClick={() => deleteComment(comment.id)} className="text-[9px] font-black uppercase text-red-500 hover:underline">Sil</button>
             ) : (
-              <button type="button" onClick={() => reportComment(comment)} className="text-[9px] font-black uppercase text-gray-500 hover:text-red-500">Rapor</button>
+              <span className="flex gap-2">
+                <button type="button" onClick={() => reportComment(comment)} className="text-[9px] font-black uppercase text-gray-500 hover:text-red-500">Rapor</button>
+                {comment.user_id && !commentIsAdmin && !isBlocked(comment.user_id) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (confirm(`@${displayUsername} engellensin mi?`)) blockUser({ id: comment.user_id, username: displayUsername });
+                    }}
+                    className="text-[9px] font-black uppercase text-gray-500 hover:text-red-500"
+                  >
+                    Engelle
+                  </button>
+                )}
+              </span>
             ))}
           </div>
           <p className="mt-1 whitespace-pre-wrap text-sm leading-5 text-gray-300">
@@ -418,6 +448,24 @@ export default function QuoteModal({ quote, user, isAdmin = false, ownerIsAdmin 
               {isAdmin && <button type="button" onClick={togglePin} disabled={pinning} className="min-h-10 min-w-[100px] flex-1 rounded-full bg-yellow-400 px-4 text-[10px] font-black uppercase text-black disabled:opacity-60">{quote.is_pinned ? '📌 Kaldır' : '📌 Tuttur'}</button>}
               {isOwner && <Link href={`/alinti-duzenle/${quote.id}`} className="flex min-h-10 min-w-[90px] flex-1 items-center justify-center rounded-full bg-blue-600 px-4 text-[10px] font-black uppercase text-white">Düzenle</Link>}
               {(isOwner || isAdmin) && <button type="button" onClick={deleteQuote} disabled={deleting} className="min-h-10 min-w-[75px] flex-1 rounded-full bg-gray-100 px-4 text-[10px] font-black uppercase text-black disabled:opacity-60 dark:bg-white dark:text-black">{deleting ? 'Siliniyor' : 'Sil'}</button>}
+              {user && !isOwner && (
+                <button type="button" onClick={() => reportContent({ type: 'quote', id: quote.id, snapshot: quote.content })} className="min-h-10 min-w-[90px] flex-1 rounded-full bg-white/10 px-4 text-[10px] font-black uppercase text-gray-300 hover:text-red-400">
+                  Şikayet Et
+                </button>
+              )}
+              {user && !isOwner && quote.user_id && !ownerIsAdmin && !isBlocked(quote.user_id) && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!confirm(`@${quote.profile?.username || 'kullanıcı'} engellensin mi? Alıntılarını ve yorumlarını görmezsin.`)) return;
+                    const ok = await blockUser({ id: quote.user_id, username: quote.profile?.username });
+                    if (ok) onClose?.();
+                  }}
+                  className="min-h-10 min-w-[90px] flex-1 rounded-full bg-white/10 px-4 text-[10px] font-black uppercase text-gray-300 hover:text-red-400"
+                >
+                  Engelle
+                </button>
+              )}
             </div>
           </div>
         </section>

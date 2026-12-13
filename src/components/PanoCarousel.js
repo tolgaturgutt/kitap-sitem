@@ -6,13 +6,17 @@ import NextLink from 'next/link';
 import Username from '@/components/Username';
 import Image from 'next/image';
 import { SectionHeader, ShelfArrows } from '@/components/Shelf';
+import { useBlocks } from '@/lib/blocks';
 
 function Link(props) {
   return <NextLink prefetch={false} {...props} />;
 }
 
 export default function PanoCarousel({ onPanoClick, adminEmails = [] }) {
-  const [panolar, setPanolar] = useState([]);
+  const { isHidden } = useBlocks();
+  const [allPanolar, setPanolar] = useState([]);
+  // Engellenen / içeriği gizlenen kullanıcıların panoları gösterilmez
+  const panolar = allPanolar.filter((p) => !isHidden(p.user_id, p.username));
   const [loading, setLoading] = useState(true);
   const [viewedPanos, setViewedPanos] = useState(new Set());
   const scrollRef = useRef(null);

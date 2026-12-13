@@ -151,6 +151,9 @@ export async function POST(request) {
       .select('id')
       .single();
 
+    if (notificationError?.code === 'PGRST116') {
+      return NextResponse.json({ ok: true, skipped: 'blocked' }); // alici, bildirimi tetikleyeni engellemis
+    }
     if (notificationError) throw notificationError;
 
     return NextResponse.json({ ok: true, notification_id: notification.id });

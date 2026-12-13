@@ -14,6 +14,8 @@ import Image from 'next/image';
 import BookCoverImage from '@/components/BookCoverImage';
 import { ProfileBadges } from '@/components/Badges';
 import AdminLabCoinManager from '@/components/AdminLabCoinManager';
+import AdminBanDialog, { formatBanUntil, isCurrentlyBanned } from '@/components/AdminBanDialog';
+import { friendlyModerationError, reportContent, useBlocks } from '@/lib/blocks';
 import { buildBadgeStats, EMPTY_BADGE_STATS, fetchProfileBadgeCounts } from '@/lib/badges';
 import { getMobileProfileBannerUrl } from '@/lib/profileBannerUrls';
 import ProfileQuotes from '@/components/ProfileQuotes';
@@ -63,6 +65,8 @@ export default function YazarProfili() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [isOwner, setIsOwner] = useState(false);
   const [loadedBannerUrl, setLoadedBannerUrl] = useState('');
+  const [showBanDialog, setShowBanDialog] = useState(false);
+  const { isBlocked, blockUser, unblockUser } = useBlocks();
 
   const [adminEmails, setAdminEmails] = useState([]);
 
@@ -297,7 +301,7 @@ export default function YazarProfili() {
         created_at: new Date()
       });
     } else {
-      toast.error("Hata oluştu");
+      toast.error(friendlyModerationError(error, "Hata oluştu"));
     }
   }
 
@@ -316,14 +320,23 @@ export default function YazarProfili() {
     }
   }
 
-  async function handleBan() {
-    const action = author.is_banned ? "Yasağı KALDIRMAK" : "Kullanıcıyı BANLAMAK";
-    if (!confirm(`Dikkat Admin: ${action} üzeresin. Onaylıyor musun?`)) return;
+  function handleBan() {
+    setShowBanDialog(true);
+  }
 
-    const { error } = await supabase.from('profiles').update({ is_banned: !author.is_banned }).eq('id', author.id);
-    if (!error) {
-      setAuthor(prev => ({ ...prev, is_banned: !prev.is_banned }));
-      toast.success(author.is_banned ? "Yasak kaldırıldı" : "Kullanıcı BANLANDI");
+  async function handleBlockToggle() {
+    if (!author) return;
+    if (isBlocked(author.id)) {
+      await unblockUser(author.id, author.username);
+      return;
+    }
+    if (!confirm(`@${author.username} engellensin mi? Yorumlarını ve panolarını görmezsin, seni takip edemez ve içeriklerine yorum yapamaz.`)) return;
+    const ok = await blockUser({ id: author.id, username: author.username });
+    if (ok) {
+      setIsFollowing(false);
+      // Bu profilin takipçilerinden ben, takip ettiklerinden de ben çıkarım (takipler iki yönlü silindi)
+      setFollowersWithProfiles((prev) => prev.filter((f) => f.follower_id !== currentUser?.id));
+      setFollowingWithProfiles((prev) => prev.filter((f) => f.followed_id !== currentUser?.id));
     }
   }
 
@@ -433,7 +446,7 @@ export default function YazarProfili() {
                 </div>
 
                 <div className="flex flex-wrap gap-2 justify-center">
-                  {currentUser && currentUser.id !== author.id && (
+                  {currentUser && currentUser.id !== author.id && !isBlocked(author.id) && (
                     <button
                       onClick={isFollowing ? handleUnfollow : handleFollow}
                       className={`px-6 md:px-8 py-2 md:py-2.5 rounded-full text-[9px] md:text-[10px] font-black uppercase tracking-widest transition-all ${
@@ -444,6 +457,29 @@ export default function YazarProfili() {
                     >
                       {isFollowing ? 'Takibi Bırak' : 'Takip Et ➕'}
                     </button>
+                  )}
+
+                  {currentUser && currentUser.id !== author.id && (
+                    <>
+                      {author.role !== 'admin' && !adminEmails.includes(author.email) && (
+                        <button
+                          onClick={handleBlockToggle}
+                          className={`px-4 md:px-6 py-2 md:py-2.5 rounded-full text-[9px] md:text-[10px] font-black uppercase tracking-widest transition-all ${
+                            isBlocked(author.id)
+                              ? 'bg-gray-900 text-white dark:bg-white dark:text-black'
+                              : 'bg-gray-100 dark:bg-white/5 text-gray-500 hover:text-red-600'
+                          }`}
+                        >
+                          {isBlocked(author.id) ? 'Engeli Kaldır' : 'Engelle 🚫'}
+                        </button>
+                      )}
+                      <button
+                        onClick={() => reportContent({ type: 'user', id: author.id, snapshot: `@${author.username}` })}
+                        className="px-4 md:px-6 py-2 md:py-2.5 rounded-full text-[9px] md:text-[10px] font-black uppercase tracking-widest transition-all bg-gray-100 dark:bg-white/5 text-gray-500 hover:text-red-600"
+                      >
+                        Şikayet Et
+                      </button>
+                    </>
                   )}
 
                   {isAdmin && (
@@ -460,13 +496,21 @@ export default function YazarProfili() {
                       <button
                         onClick={handleBan}
                         className={`px-4 md:px-6 py-2 md:py-2.5 rounded-full text-[9px] md:text-[10px] font-black uppercase tracking-widest transition-all shadow-lg ${
-                          author.is_banned
+                          isCurrentlyBanned(author)
                             ? 'bg-green-600 text-white'
                             : 'bg-black dark:bg-white text-white dark:text-black hover:bg-red-600 hover:text-white'
                         }`}
                       >
-                        {author.is_banned ? 'Yasağı Kaldır' : 'Banla 🔨'}
+                        {isCurrentlyBanned(author) ? `Yasaklı · ${formatBanUntil(author)}` : 'Banla 🔨'}
                       </button>
+
+                      {showBanDialog && (
+                        <AdminBanDialog
+                          target={author}
+                          onClose={() => setShowBanDialog(false)}
+                          onDone={(profile) => profile && setAuthor((prev) => ({ ...prev, ...profile }))}
+                        />
+                      )}
 
                       {/* 👇 UYARI MODALI (PENCERESİ) */}
                       {showWarningModal && (

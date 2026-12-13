@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import Link from 'next/link';
+import BlockedUsersPanel from '@/components/BlockedUsersPanel';
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -267,6 +268,8 @@ export default function SettingsPage() {
               🚪 Oturumu Kapat
             </button>
         </div>
+
+        <BlockedUsersPanel />
 
         {/* 3. KUTU: TEHLİKELİ BÖLGE */}
         <div className="border border-red-100 dark:border-red-900/30 rounded-[2rem] p-8 bg-red-50/30 dark:bg-red-950/10">
