@@ -1,0 +1,16 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.tolga.kitaplab",
+      "sha256_cert_fingerprints": [
+        "37:8C:07:79:18:06:58:06:72:63:84:E0:6D:D2:1E:97:3E:76:28:1B:2C:50:97:C0:C7:72:F9:37:42:E1:9F:9C",
+        "8A:C0:94:73:5D:EE:77:49:93:D9:41:C7:7A:B2:44:CA:64:E2:C0:D7:B0:4F:6E:1F:78:FC:34:34:85:D9:56:F9",
+        "DC:EE:67:72:04:E3:BE:51:82:6B:A3:FA:F0:93:1A:EF:CE:C2:76:54:81:AE:38:E9:8C:7E:56:55:72:AA:84:CA"
+      ]
+    }
+  }
+]
