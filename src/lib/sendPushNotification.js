@@ -72,16 +72,31 @@ export async function sendPushToUserEmail({
     };
   }
 
+  const notificationTitle = title || 'KitapLab';
+  const notificationBody = body || 'Yeni bildirimin var.';
+
   const response = await getFirebaseMessaging().sendEachForMulticast({
     tokens,
+    // Görünür bildirim: uygulama arka plandayken / kapalıyken Android bunu
+    // kendisi gösterir. Yeni (Expo) uygulama data-only mesajları kendiliğinden
+    // göstermediği için gerekli. Eski Capacitor uygulamasında da arka planda
+    // sistem, ön planda uygulamanın kendi servisi tek bir bildirim gösterir.
+    notification: {
+      title: notificationTitle,
+      body: notificationBody,
+    },
     data: cleanData({
       ...data,
-      title: title || 'KitapLab',
-      body: body || 'Yeni bildirimin var.',
+      title: notificationTitle,
+      body: notificationBody,
       source: 'kitaplab',
     }),
     android: {
       priority: 'high',
+      notification: {
+        sound: 'default',
+        ...(data?.notification_id ? { tag: `kitaplab-${data.notification_id}` } : {}),
+      },
     },
   });
 
