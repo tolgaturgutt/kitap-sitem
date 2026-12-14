@@ -9,6 +9,7 @@ import Username from '@/components/Username';
 import imageCompression from 'browser-image-compression';
 
 import BookCoverImage from '@/components/BookCoverImage';
+import AdminPanoDuration, { applyPanoDuration } from '@/components/AdminPanoDuration';
 
 export default function PanoEkle() {
   const router = useRouter();
@@ -32,6 +33,7 @@ export default function PanoEkle() {
   const [pollQuestion, setPollQuestion] = useState('');
   const [pollOptions, setPollOptions] = useState(['', '']);
   const [pollAllowsMultiple, setPollAllowsMultiple] = useState(false);
+  const [duration, setDuration] = useState({ days: 1, forever: false });
 
   useEffect(() => {
     async function init() {
@@ -279,7 +281,7 @@ export default function PanoEkle() {
       payload.image_url = panoImageUrl;
     }
 
-    const { error } = hasPoll
+    const { data: created, error } = hasPoll
       ? await supabase.rpc('create_pano_poll', {
           p_title: payload.title,
           p_content: payload.content,
@@ -291,7 +293,7 @@ export default function PanoEkle() {
           p_allows_multiple: pollAllowsMultiple,
           p_options: cleanedPollOptions
         })
-      : await supabase.from('panolar').insert(payload);
+      : await supabase.from('panolar').insert(payload).select('id').single();
 
     if (error) {
       console.error('Pano insert error:', error);
@@ -299,6 +301,12 @@ export default function PanoEkle() {
       toast.error(rawMessage, { id: toastId });
       setSaving(false);
       return;
+    }
+
+    if (isAdmin) {
+      const createdId = hasPoll ? created : created?.id;
+      const durationError = await applyPanoDuration(supabase, createdId, duration.days, duration.forever);
+      if (durationError) toast.error('Pano yayınlandı ama süresi ayarlanamadı.');
     }
 
     toast.remove(toastId);
@@ -647,6 +655,10 @@ export default function PanoEkle() {
                 ))}
               </select>
             </div>
+          )}
+
+          {isAdmin && (
+            <AdminPanoDuration days={duration.days} forever={duration.forever} onChange={setDuration} />
           )}
 
           {/* BUTONLAR */}

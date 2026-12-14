@@ -7,6 +7,7 @@ import dynamic from 'next/dynamic';
 import Username from '@/components/Username';
 import PanoCarousel from '@/components/PanoCarousel';
 import QuoteCarousel from '@/components/QuoteCarousel';
+import { PanoStreakCard } from '@/components/PanoStreak';
 import BookCoverImage from '@/components/BookCoverImage';
 import NavIcon from '@/components/NavIcon';
 import {
@@ -720,7 +721,7 @@ function TopTenRow({ books }) {
 
   return (
     <section className="mb-12 md:mb-16">
-      <SectionHeader eyebrow="Okurların favorileri" icon="trending" title="Bu hafta Top 10" href="/en-cok-okunanlar" linkLabel="Top 100">
+      <SectionHeader eyebrow="Okurların favorileri" icon="trending" title="Top 10" href="/en-cok-okunanlar" linkLabel="Top 100">
         <ShelfArrows scrollRef={scrollRef} />
       </SectionHeader>
       <ShelfTrack scrollRef={scrollRef} className="gap-1 md:gap-2">
@@ -926,6 +927,7 @@ export default function HomeClient({ initialData = null }) {
       <div className="mx-auto max-w-[1400px]">
         <HeroSlider slides={slides} />
         <PanoCarousel onPanoClick={(pano) => setSelectedPano(pano)} adminEmails={adminEmails} />
+        <PanoStreakCard user={user} />
         <ContinueReadingCarousel books={continueReading} />
         <RecentlyAddedChapters chapters={latestChapters} currentUser={user} />
         <TopTenRow books={topReadBooks} />

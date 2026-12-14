@@ -8,6 +8,7 @@ import toast from 'react-hot-toast';
 import Username from '@/components/Username';
 import BookCoverImage from '@/components/BookCoverImage';
 import imageCompression from 'browser-image-compression';
+import AdminPanoDuration, { applyPanoDuration, expiryToDuration } from '@/components/AdminPanoDuration';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,6 +36,8 @@ export default function PanoDuzenle({ params }) {
   const [pollQuestion, setPollQuestion] = useState('');
   const [pollOptions, setPollOptions] = useState(['', '']);
   const [pollAllowsMultiple, setPollAllowsMultiple] = useState(false);
+  const [duration, setDuration] = useState({ days: 1, forever: false });
+  const [initialDuration, setInitialDuration] = useState({ days: 1, forever: false });
 
   useEffect(() => {
     async function init() {
@@ -72,6 +75,9 @@ export default function PanoDuzenle({ params }) {
       // C) FORMU DOLDUR
       setTitle(pano.title);
       setContent(pano.content);
+      const currentDuration = expiryToDuration(pano);
+      setDuration(currentDuration);
+      setInitialDuration(currentDuration);
       setPanoImageUrl(pano.image_url || '');
 
       if (pano.poll_question) {
@@ -305,6 +311,11 @@ export default function PanoDuzenle({ params }) {
       toast.error(getPanoSaveErrorMessage(error), { id: toastId });
       setSaving(false);
     } else {
+      const durationChanged = duration.days !== initialDuration.days || duration.forever !== initialDuration.forever;
+      if (isAdmin && durationChanged) {
+        const durationError = await applyPanoDuration(supabase, id, duration.days, duration.forever, { force: true });
+        if (durationError) toast.error('Pano güncellendi ama süresi ayarlanamadı.');
+      }
       toast.remove(toastId);
       router.push('/profil');
     }
@@ -555,6 +566,10 @@ export default function PanoDuzenle({ params }) {
                 ))}
               </select>
             </div>
+          )}
+
+          {isAdmin && (
+            <AdminPanoDuration days={duration.days} forever={duration.forever} onChange={setDuration} />
           )}
 
           {/* BUTONLAR */}

@@ -56,7 +56,7 @@ export default function PanoCarousel({ onPanoClick, adminEmails = [] }) {
             is_draft
           )
         `)
-        .gte('created_at', yesterday.toISOString())
+        .or(`created_at.gte.${yesterday.toISOString()},expires_at.gt.${new Date().toISOString()}`)
         .order('is_pinned', { ascending: false }) // 🔥 YENİ: Önce tutturulanlar
         .order('created_at', { ascending: false }) // Sonra en yeniler
         .limit(30);;
@@ -86,7 +86,7 @@ export default function PanoCarousel({ onPanoClick, adminEmails = [] }) {
               is_draft
             )
           `)
-          .gte('created_at', yesterday.toISOString())
+          .or(`created_at.gte.${yesterday.toISOString()},expires_at.gt.${new Date().toISOString()}`)
           .order('is_pinned', { ascending: false })
           .order('created_at', { ascending: false })
           .limit(30);

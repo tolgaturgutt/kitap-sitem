@@ -139,6 +139,11 @@ function buildNotificationText(notification) {
         body: actor + ' seni takip etmeye başladı.',
       };
 
+    case 'streak_reward':
+      return {
+        title: 'Seri ödülün hazır!',
+        body: (notification.book_title || 'Pano serin için LabCoin kazandın') + '. Almak için dokun.',
+      };
     case 'announcement':
       return {
         title: '📢 Yeni duyuru',
@@ -154,6 +159,10 @@ function buildNotificationText(notification) {
 }
 
 function buildNotificationUrl(notification) {
+  if (notification.type === 'streak_reward') {
+    return '/';
+  }
+
   if (notification.type === 'announcement') {
     return notification.announcement_id
       ? '/?duyuru=' + encodeURIComponent(notification.announcement_id)

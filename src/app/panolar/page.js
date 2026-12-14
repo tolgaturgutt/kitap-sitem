@@ -39,7 +39,7 @@ export default function TumPanolar() {
         supabase
           .from('panolar')
           .select('*, books(title, cover_url, is_draft), chapters(id, title, is_draft)')
-          .gte('created_at', yesterday.toISOString())
+          .or(`created_at.gte.${yesterday.toISOString()},expires_at.gt.${new Date().toISOString()}`)
           .order('created_at', { ascending: false }),
       ]);
 

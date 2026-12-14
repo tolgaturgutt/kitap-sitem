@@ -370,6 +370,7 @@ export default function Navbar({ showLogoOnDesktop = true }) {
     n.type === 'quote_reply' ||
     n.type === 'quote_comment_like' ||
     n.type === 'announcement' ||
+    n.type === 'streak_reward' ||
     (n.type === 'reply' && !n.pano_id)
   );
   const unreadCount = notifications.filter(n => !n.is_read).length;
@@ -484,6 +485,9 @@ export default function Navbar({ showLogoOnDesktop = true }) {
       case 'announcement':
         return n.announcement_id ? `/?duyuru=${encodeURIComponent(n.announcement_id)}` : '/';
 
+      case 'streak_reward':
+        return '/';
+
       default:
         return '#';
     }
@@ -507,6 +511,7 @@ export default function Navbar({ showLogoOnDesktop = true }) {
       case 'reply': return 'yorumunuza yanıt verdi';
       case 'follow': return 'seni takip etti';
       case 'announcement': return 'yeni bir duyuru yayınladı';
+      case 'streak_reward': return 'pano serin için ödül kazandın! Ana sayfadan dokunup al';
       default: return 'bir aktivite gerçekleştirdi';
     }
   }
@@ -520,6 +525,7 @@ export default function Navbar({ showLogoOnDesktop = true }) {
       case 'reply': return '↩️';
       case 'follow': return '👤';
       case 'announcement': return '📢';
+      case 'streak_reward': return '🎁';
       default: return '🔔';
     }
   }

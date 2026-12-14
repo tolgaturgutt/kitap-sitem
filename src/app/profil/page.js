@@ -18,6 +18,7 @@ import ProfileBannerEditor from '@/components/ProfileBannerEditor';
 import { cropProfileBanner } from '@/lib/profileBannerCrop';
 import { getMobileProfileBannerUrl, getSourceProfileBannerUrl } from '@/lib/profileBannerUrls';
 import ProfileQuotes from '@/components/ProfileQuotes';
+import { StreakStat } from '@/components/PanoStreak';
 import {
   isValidUsername,
   normalizeUsername,
@@ -108,10 +109,12 @@ export default function ProfilSayfasi() {
           .from('event_participants')
           .select(`
             id,
+            placement,
+            is_champion,
             event:events!event_participants_event_id_fkey(id, title, image_url, end_date)
           `)
           .eq('user_email', activeUser.email)
-          .eq('is_champion', true),
+          .or('is_champion.eq.true,placement.in.(1,2,3)'),
         supabase
           .from('author_follows')
           .select(`
@@ -171,7 +174,7 @@ export default function ProfilSayfasi() {
         setBadgeStats(buildBadgeStats([], badgeCounts));
       }
 
-      setTrophies(trophyData || []);
+      setTrophies((trophyData || []).sort((x, y) => (x.placement || 1) - (y.placement || 1)));
 
       const cleanFollowing = followingData?.map(item => ({
         followed_id: item.followed_id,
@@ -651,9 +654,11 @@ export default function ProfilSayfasi() {
                 </div>
               )}
 
-              <div className="flex justify-center gap-6 md:gap-12 border-t dark:border-white/5 pt-6 md:pt-8 mt-4 md:mt-6 w-full">
+              <div className="flex flex-wrap justify-center gap-x-4 gap-y-3 sm:gap-x-6 md:gap-12 border-t dark:border-white/5 pt-6 md:pt-8 mt-4 md:mt-6 w-full">
                 <div className="text-center"><p className="text-xl md:text-2xl font-black">{myBooks.length}</p><p className="text-[8px] md:text-[9px] uppercase opacity-40">Eser</p></div>
                 <div className="text-center"><p className="text-xl md:text-2xl font-black text-red-600">{formatNumber(totalViews)}</p><p className="text-[8px] md:text-[9px] uppercase opacity-40">Okunma</p></div>
+
+                <StreakStat userId={user?.id} labelClassName="text-[8px] md:text-[9px] uppercase opacity-40" />
 
                 {/* ✅ KUPA SAYISI */}
                 <div className="text-center"><p className="text-xl md:text-2xl font-black">{trophies.length}</p><p className="text-[8px] md:text-[9px] uppercase opacity-40">Kupa</p></div>
@@ -776,11 +781,11 @@ export default function ProfilSayfasi() {
                       <div className="absolute inset-0 bg-gradient-to-br from-yellow-400/20 to-orange-600/20 opacity-0 group-hover:opacity-100 transition-opacity" />
 
                       <div className="relative z-10 flex gap-5 items-center">
-                        <div className="text-5xl">🏆</div>
+                        <div className="text-5xl">{t.placement === 2 ? '🥈' : t.placement === 3 ? '🥉' : '🏆'}</div>
 
                         <div className="flex-1 min-w-0">
                           <p className="text-[10px] font-black uppercase opacity-50 mb-1 tracking-widest">
-                            Etkinlik Şampiyonu
+                            {t.placement === 2 ? 'Etkinlik İkincisi' : t.placement === 3 ? 'Etkinlik Üçüncüsü' : 'Etkinlik Şampiyonu'}
                           </p>
 
                           <h3 className="font-black text-lg uppercase tracking-tight line-clamp-2">

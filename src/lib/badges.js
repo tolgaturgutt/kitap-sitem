@@ -55,13 +55,45 @@ export const BADGE_GROUPS = [
       { name: 'Şampiyon Yazar', threshold: 500000 },
     ],
   },
+  {
+    id: 'quotes',
+    title: 'Alıntı Koleksiyoncusu',
+    description: 'Paylaştığın toplam alıntı sayısı',
+    statKey: 'quoteCount',
+    accent: 'from-sky-400 to-indigo-700',
+    badges: [
+      { name: 'Söz Avcısı', threshold: 100 },
+      { name: 'Satır Toplayıcı', threshold: 200 },
+      { name: 'Alıntı Ustası', threshold: 500 },
+      { name: 'Söz Hazinesi', threshold: 1000 },
+      { name: 'Kelam Bilgesi', threshold: 2000 },
+    ],
+  },
+  {
+    id: 'panos',
+    title: 'Pano Ustalığı',
+    description: 'Paylaştığın toplam pano sayısı',
+    statKey: 'panoCount',
+    accent: 'from-red-500 to-orange-600',
+    badges: [
+      { name: 'Pano Gezgini', threshold: 200 },
+      { name: 'Duvar Yazarı', threshold: 500 },
+      { name: 'Pano Ustası', threshold: 1000 },
+      { name: 'Pano Efsanesi', threshold: 2000 },
+      { name: 'Pano İmparatoru', threshold: 5000 },
+    ],
+  },
 ];
+
+export const TOTAL_BADGE_COUNT = BADGE_GROUPS.reduce((total, group) => total + group.badges.length, 0);
 
 export const EMPTY_BADGE_STATS = {
   commentCount: 0,
   writtenWordCount: 0,
   likedChapterCount: 0,
   totalViewCount: 0,
+  quoteCount: 0,
+  panoCount: 0,
 };
 
 export function formatBadgeNumber(value) {
@@ -99,13 +131,28 @@ export function buildBadgeStats(books = [], counts = {}) {
   return {
     commentCount: Number(counts.commentCount || 0),
     likedChapterCount: Number(counts.likedChapterCount || 0),
+    quoteCount: Number(counts.quoteCount || 0),
+    panoCount: Number(counts.panoCount || 0),
     writtenWordCount: chapters.reduce((total, chapter) => total + Number(chapter.word_count || 0), 0),
     totalViewCount: chapters.reduce((total, chapter) => total + Number(chapter.views || 0), 0),
   };
 }
 
+// Paylaşılan alıntı ve pano sayıları (rozetler için)
+async function fetchActivityCounts(supabase, userId) {
+  const { data, error } = await supabase.rpc('get_profile_activity_counts', { p_user_id: userId });
+  const row = Array.isArray(data) ? data[0] : data;
+  if (error || !row) return { quoteCount: 0, panoCount: 0 };
+  return { quoteCount: Number(row.quote_count || 0), panoCount: Number(row.pano_count || 0) };
+}
+
 export async function fetchProfileBadgeCounts(supabase, userId) {
-  if (!userId) return { commentCount: 0, likedChapterCount: 0 };
+  if (!userId) return { commentCount: 0, likedChapterCount: 0, quoteCount: 0, panoCount: 0 };
+  const [base, activity] = await Promise.all([fetchBaseBadgeCounts(supabase, userId), fetchActivityCounts(supabase, userId)]);
+  return { ...base, ...activity };
+}
+
+async function fetchBaseBadgeCounts(supabase, userId) {
 
   const { data: rpcData, error: rpcError } = await supabase.rpc('get_profile_badge_stats', {
     p_user_id: userId,

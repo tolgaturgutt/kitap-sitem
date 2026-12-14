@@ -6,6 +6,7 @@ import {
   formatBadgeNumber,
   getEarnedBadgeCount,
   getHighestBadge,
+  TOTAL_BADGE_COUNT,
 } from '@/lib/badges';
 
 const GROUP_THEMES = {
@@ -13,6 +14,8 @@ const GROUP_THEMES = {
   words: { from: '#8b5cf6', via: '#d946ef', to: '#f43f5e', glow: 'rgba(217,70,239,.28)', label: 'Kozmik Kudret' },
   support: { from: '#f43f5e', via: '#f97316', to: '#eab308', glow: 'rgba(249,115,22,.3)', label: 'İlham Gücü' },
   views: { from: '#f59e0b', via: '#f43f5e', to: '#7c3aed', glow: 'rgba(245,158,11,.3)', label: 'Şöhret Destanı' },
+  quotes: { from: '#0ea5e9', via: '#6366f1', to: '#312e81', glow: 'rgba(99,102,241,.3)', label: 'Söz Mirası' },
+  panos: { from: '#ef4444', via: '#f97316', to: '#7f1d1d', glow: 'rgba(239,68,68,.3)', label: 'Topluluk Sesi' },
 };
 
 const BADGE_PALETTES = {
@@ -43,6 +46,20 @@ const BADGE_PALETTES = {
     { from: '#9333ea', via: '#db2777', to: '#9f1239', glow: 'rgba(219,39,119,.43)' },
     { from: '#ea580c', via: '#f43f5e', to: '#be123c', glow: 'rgba(244,63,94,.46)' },
     { from: '#facc15', via: '#f97316', to: '#dc2626', glow: 'rgba(249,115,22,.52)' },
+  ],
+  quotes: [
+    { from: '#0284c7', via: '#0ea5e9', to: '#0e7490', glow: 'rgba(14,165,233,.4)' },
+    { from: '#2563eb', via: '#3b82f6', to: '#1e40af', glow: 'rgba(59,130,246,.42)' },
+    { from: '#4f46e5', via: '#6366f1', to: '#3730a3', glow: 'rgba(99,102,241,.44)' },
+    { from: '#7c3aed', via: '#8b5cf6', to: '#1e1b4b', glow: 'rgba(139,92,246,.46)' },
+    { from: '#facc15', via: '#6366f1', to: '#1e1b4b', glow: 'rgba(250,204,21,.5)' },
+  ],
+  panos: [
+    { from: '#dc2626', via: '#ef4444', to: '#991b1b', glow: 'rgba(239,68,68,.4)' },
+    { from: '#ea580c', via: '#f97316', to: '#b91c1c', glow: 'rgba(249,115,22,.42)' },
+    { from: '#be123c', via: '#e11d48', to: '#7f1d1d', glow: 'rgba(225,29,72,.44)' },
+    { from: '#7f1d1d', via: '#dc2626', to: '#f59e0b', glow: 'rgba(220,38,38,.48)' },
+    { from: '#facc15', via: '#ef4444', to: '#450a0a', glow: 'rgba(250,204,21,.52)' },
   ],
 };
 
@@ -122,6 +139,37 @@ function ViewsIcon({ tier }) {
   );
 }
 
+function QuoteIcon({ tier }) {
+  return (
+    <svg viewBox="0 0 64 64" className="h-full w-full drop-shadow-lg" fill="none" aria-hidden="true">
+      <circle cx="32" cy="32" r="25" fill="currentColor" opacity=".12" />
+      <path d="M14 18h36a4 4 0 0 1 4 4v20a4 4 0 0 1-4 4H30l-10 8v-8h-6a4 4 0 0 1-4-4V22a4 4 0 0 1 4-4Z" fill="currentColor" opacity=".25" />
+      <path d="M14 18h36a4 4 0 0 1 4 4v20a4 4 0 0 1-4 4H30l-10 8v-8h-6a4 4 0 0 1-4-4V22a4 4 0 0 1 4-4Z" stroke="currentColor" strokeWidth="2.4" strokeLinejoin="round" />
+      <path d="M24 26c-3 1-4 4-4 7h5v5h-6M40 26c-3 1-4 4-4 7h5v5h-6" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+      {tier >= 2 && <Star x={52} y={12} size={2.5} />}
+      {tier >= 3 && <Star x={10} y={12} size={2.5} />}
+      {tier >= 4 && <path d="M22 9 26 5l6 3 6-3 4 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />}
+      {tier === 5 && <circle cx="32" cy="32" r="29" stroke="currentColor" strokeWidth="1.5" strokeDasharray="2 4" />}
+    </svg>
+  );
+}
+
+function PanoIcon({ tier }) {
+  return (
+    <svg viewBox="0 0 64 64" className="h-full w-full drop-shadow-lg" fill="none" aria-hidden="true">
+      <rect x="10" y="14" width="44" height="36" rx="5" fill="currentColor" opacity=".2" />
+      <rect x="10" y="14" width="44" height="36" rx="5" stroke="currentColor" strokeWidth="2.4" />
+      <path d="M18 26h16M18 33h22M18 40h12" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+      <circle cx="46" cy="14" r="5" fill="currentColor" />
+      <path d="M46 19v7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+      {tier >= 2 && <Star x={8} y={56} size={2.5} />}
+      {tier >= 3 && <Star x={56} y={56} size={2.5} />}
+      {tier >= 4 && <path d="M20 9 24 4l8 4 8-4 4 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />}
+      {tier === 5 && <path d="M8 60h48" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />}
+    </svg>
+  );
+}
+
 export function BadgeIcon({ groupId, tier, className = '' }) {
   return (
     <span className={`inline-flex items-center justify-center ${className}`}>
@@ -129,6 +177,8 @@ export function BadgeIcon({ groupId, tier, className = '' }) {
       {groupId === 'words' && <FantasyIcon tier={tier} />}
       {groupId === 'support' && <SupportIcon tier={tier} />}
       {groupId === 'views' && <ViewsIcon tier={tier} />}
+      {groupId === 'quotes' && <QuoteIcon tier={tier} />}
+      {groupId === 'panos' && <PanoIcon tier={tier} />}
     </span>
   );
 }
@@ -187,7 +237,7 @@ export function ProfileBadges({ stats = EMPTY_BADGE_STATS }) {
         <div className="relative flex h-24 w-24 shrink-0 items-center justify-center self-center rounded-full bg-[conic-gradient(from_20deg,#22d3ee,#8b5cf6,#ec4899,#f59e0b,#22d3ee)] p-[3px] shadow-[0_0_40px_rgba(168,85,247,.45)]">
           <div className="flex h-full w-full flex-col items-center justify-center rounded-full bg-[#111827]">
             <span className="text-3xl font-black">{earnedCount}</span>
-            <span className="text-[8px] font-black uppercase tracking-[0.22em] text-white/50">20 Rozet</span>
+            <span className="text-[8px] font-black uppercase tracking-[0.22em] text-white/50">{TOTAL_BADGE_COUNT} Rozet</span>
           </div>
         </div>
       </div>

@@ -19,6 +19,7 @@ import { friendlyModerationError, reportContent, useBlocks } from '@/lib/blocks'
 import { buildBadgeStats, EMPTY_BADGE_STATS, fetchProfileBadgeCounts } from '@/lib/badges';
 import { getMobileProfileBannerUrl } from '@/lib/profileBannerUrls';
 import ProfileQuotes from '@/components/ProfileQuotes';
+import { StreakStat } from '@/components/PanoStreak';
 
 // --- YARDIMCI: SAYI FORMATLAMA ---
 function formatNumber(num) {
@@ -144,17 +145,19 @@ export default function YazarProfili() {
           .from('panolar')
           .select('*, books(title, cover_url, is_draft), chapters(id, title, is_draft)')
           .eq('user_email', p.email)
-          .gte('created_at', oneWeekAgo)
+          .or(`created_at.gte.${oneWeekAgo},expires_at.gt.${new Date().toISOString()}`)
           .order('created_at', { ascending: false }),
         // --- KUPALAR ---
         supabase
           .from('event_participants')
           .select(`
             id,
+            placement,
+            is_champion,
             event:events!event_participants_event_id_fkey(id, title, image_url, end_date)
           `)
           .eq('user_email', p.email)
-          .eq('is_champion', true),
+          .or('is_champion.eq.true,placement.in.(1,2,3)'),
         // --- TAKİPÇİLER ---
         supabase
           .from('author_follows')
@@ -195,7 +198,7 @@ export default function YazarProfili() {
         (!pano.chapter_id || (pano.chapters && !pano.chapters.is_draft))
       );
       setPanos(publicPanos?.map(pano => ({ ...pano, profiles: p })) || []);
-      setTrophies(trophyData || []);
+      setTrophies((trophyData || []).sort((x, y) => (x.placement || 1) - (y.placement || 1)));
 
       const mapFollow = (item) => ({
         ...item,
@@ -554,9 +557,11 @@ export default function YazarProfili() {
                 </div>
               </div>
 
-              <div className="flex justify-center gap-6 md:gap-12 border-t dark:border-white/5 pt-6 md:pt-8 mt-4 md:mt-6 w-full">
+              <div className="flex flex-wrap justify-center gap-x-4 gap-y-3 sm:gap-x-6 md:gap-12 border-t dark:border-white/5 pt-6 md:pt-8 mt-4 md:mt-6 w-full">
                 <div className="text-center"><p className="text-xl md:text-2xl font-black">{books.length}</p><p className="text-[8px] md:text-[9px] uppercase opacity-40 tracking-widest">Eser</p></div>
                 <div className="text-center"><p className="text-xl md:text-2xl font-black">{panos.length}</p><p className="text-[8px] md:text-[9px] uppercase opacity-40 tracking-widest">Pano</p></div>
+
+                <StreakStat userId={author?.id} labelClassName="text-[8px] md:text-[9px] uppercase opacity-40 tracking-widest" />
 
                 {/* ✅ KUPA SAYISI */}
                 <div className="text-center"><p className="text-xl md:text-2xl font-black">{trophies.length}</p><p className="text-[8px] md:text-[9px] uppercase opacity-40 tracking-widest">Kupa</p></div>
@@ -719,11 +724,11 @@ export default function YazarProfili() {
                       <div className="absolute inset-0 bg-gradient-to-br from-yellow-400/20 to-orange-600/20 opacity-0 group-hover:opacity-100 transition-opacity" />
 
                       <div className="relative z-10 flex gap-5 items-center">
-                        <div className="text-5xl">🏆</div>
+                        <div className="text-5xl">{t.placement === 2 ? '🥈' : t.placement === 3 ? '🥉' : '🏆'}</div>
 
                         <div className="flex-1 min-w-0">
                           <p className="text-[10px] font-black uppercase opacity-50 mb-1 tracking-widest">
-                            Etkinlik Şampiyonu
+                            {t.placement === 2 ? 'Etkinlik İkincisi' : t.placement === 3 ? 'Etkinlik Üçüncüsü' : 'Etkinlik Şampiyonu'}
                           </p>
 
                           <h3 className="font-black text-lg uppercase tracking-tight line-clamp-2">
