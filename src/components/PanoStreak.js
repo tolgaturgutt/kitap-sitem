@@ -61,6 +61,13 @@ export function ProfileStreakBadge({ userId, className = '' }) {
   );
 }
 
+const MILESTONES = [
+  { day: 20, amount: 50 },
+  { day: 50, amount: 100 },
+  { day: 100, amount: 300 },
+  { day: 200, amount: 700 },
+];
+
 // Ana sayfa: giriş yapan kişinin kendi serisi ve alınmayı bekleyen ödüller
 export function PanoStreakCard({ user }) {
   const [status, setStatus] = useState(null);
@@ -162,6 +169,31 @@ export function PanoStreakCard({ user }) {
               </NextLink>
             )}
           </div>
+        </div>
+
+        <div className="relative mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {MILESTONES.map((m) => {
+            const reached = streak >= m.day;
+            const isNext = !reached && m.day === nextMilestone;
+            return (
+              <div
+                key={m.day}
+                className={`flex items-center justify-between gap-2 rounded-2xl border px-3 py-2.5 ${
+                  reached
+                    ? 'border-red-500/30 bg-red-500/10'
+                    : isNext
+                      ? 'border-amber-400/40 bg-amber-400/5'
+                      : 'border-[color:var(--kl-border)] bg-[color:var(--kl-surface-2)]'
+                }`}
+              >
+                <span className="flex items-center gap-1.5 text-sm font-black">
+                  {reached ? <StreakFlame className="h-4 w-4" /> : <span className="text-xs opacity-50">🔒</span>}
+                  {m.day}. gün
+                </span>
+                <span className="text-xs font-black text-amber-600 dark:text-amber-400">{m.amount} LabCoin</span>
+              </div>
+            );
+          })}
         </div>
       </div>
     </section>
