@@ -140,6 +140,18 @@ Ağır ihlallerde doğrudan kalıcı kapatma uygulanabilir.`
           </div>
         </div>
 
+        {/* KULLANIM SÖZLEŞMESİ — SIFIR TOLERANS */}
+        <div id="sifir-tolerans" className="mb-10 rounded-2xl md:rounded-3xl border-2 border-red-600/60 bg-red-50 dark:bg-red-950/30 p-6 md:p-8">
+          <div className="text-[10px] font-black text-red-600 uppercase tracking-widest mb-2">Kullanım Sözleşmesi (EULA)</div>
+          <h2 className="text-xl md:text-2xl font-black text-black dark:text-white mb-3">Uygunsuz içeriğe ve taciz eden kullanıcılara sıfır tolerans</h2>
+          <div className="text-sm md:text-base text-gray-700 dark:text-gray-300 leading-relaxed space-y-2">
+            <p>KitapLab&apos;e kayıt olan veya giriş yapan herkes bu sözleşmeyi kabul eder. KitapLab&apos;de uygunsuz, müstehcen, nefret içeren, taciz edici veya yasa dışı içeriklere ve diğer kullanıcıları rahatsız eden, taciz eden kişilere <strong>hiçbir şekilde tolerans gösterilmez</strong>.</p>
+            <p>• Yasaklı kelimeler içeren yorum ve panolar otomatik olarak engellenir.</p>
+            <p>• Her içerik ve kullanıcı uygulama içinden şikayet edilebilir; kullanıcılar birbirini engelleyebilir. Engellenen kullanıcının içerikleri anında akıştan kaldırılır ve durum moderasyon ekibine bildirilir.</p>
+            <p>• Şikayetler en geç <strong>24 saat</strong> içinde incelenir; kurallara aykırı içerik kaldırılır ve içeriği paylaşan kullanıcının hesabı kapatılır.</p>
+          </div>
+        </div>
+
         {/* KURALLAR LİSTESİ */}
         <div className="space-y-4 mb-12">
           {sections.map(section => (
