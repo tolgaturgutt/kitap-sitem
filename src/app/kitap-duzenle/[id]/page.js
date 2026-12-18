@@ -9,6 +9,8 @@ import Username from '@/components/Username';
 import BookCoverImage from '@/components/BookCoverImage';
 import { usePlusFeatureAccess } from '@/hooks/usePlusFeatureAccess';
 import { normalizeYouTubeUrl } from '@/lib/youtube';
+import { getAdminIds } from '@/lib/admins';
+import { BOOK_COLS } from '@/lib/columns';
 
 export default function KitapDuzenle({ params }) {
   const { id } = use(params);
@@ -23,7 +25,7 @@ export default function KitapDuzenle({ params }) {
   const [newImageFile, setNewImageFile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
-  const [adminEmails, setAdminEmails] = useState([]);
+  const [adminIds, setAdminIds] = useState([]);
   const [coAuthorInput, setCoAuthorInput] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [initialCoAuthor, setInitialCoAuthor] = useState('');
@@ -53,7 +55,7 @@ export default function KitapDuzenle({ params }) {
       // 3️⃣ Kitabı çek
      const { data: book, error } = await supabase
         .from('books')
-        .select('*, profiles!user_id(id, email)') // Sahibi ve ortak yazarı tam çekiyoruz
+        .select(BOOK_COLS)
         .eq('id', id)
         .single();
 
@@ -65,15 +67,11 @@ export default function KitapDuzenle({ params }) {
 
       // 4️⃣ Admin kontrolü
       let isAdmin = false;
-      const { data: adminData } = await supabase
-        .from('announcement_admins')
-        .select('*')
-        .eq('user_email', user.email)
-        .maybeSingle();
-      if (adminData) isAdmin = true;
+      const { data: adminData } = await supabase.rpc('is_current_user_admin');
+      if (adminData === true) isAdmin = true;
 
      // 5️⃣ Yetki kontrolü (Sahibi mi? Ortak Yazar mı? Admin mi?)
-      const isOwner = book.user_email === user.email;
+      const isOwner = book.user_id === user.id;
       const isCoAuthor = book.co_author_id === user.id && book.co_author_status === 'accepted';
 
       if (!isOwner && !isCoAuthor && !isAdmin) {
@@ -90,12 +88,7 @@ export default function KitapDuzenle({ params }) {
       // --- YENİ: Ortak Yazar ve Admin Verilerini Çek ---
       setBookOwnerId(user.id);
       
-      const { data: adminList } = await supabase.from('announcement_admins').select('user_email');
-      const emails = adminList?.map(a => a.user_email) || [];
-      if (emails.length > 0) {
-        const { data: adminProfiles } = await supabase.from('profiles').select('username').in('email', emails);
-        setAdminEmails(adminProfiles?.map(p => p.username) || []);
-      }
+      setAdminIds(await getAdminIds());
 
       if (book.co_author_id) {
         const { data: coProfile } = await supabase.from('profiles').select('username').eq('id', book.co_author_id).single();
@@ -119,7 +112,7 @@ export default function KitapDuzenle({ params }) {
     }
     const { data } = await supabase
       .from('profiles')
-      .select('id, username, avatar_url, email, role')
+      .select('id, username, avatar_url, role')
       .ilike('username', `%${value}%`)
       .limit(5);
 
@@ -344,7 +337,7 @@ async function guncelle() {
                         <div className="text-sm">
                           <Username 
                             username={userResult.username} 
-                            isAdmin={adminEmails.includes(userResult.username)}
+                            isAdmin={adminIds.includes(userResult.id)}
                             isPremium={userResult.role === 'premium'} 
                           />
                         </div>

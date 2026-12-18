@@ -22,7 +22,7 @@ function getRankStyle(index) {
   return { color: 'text-gray-500', icon: `#${index + 1}`, border: 'border-transparent', bg: 'bg-gray-100 dark:bg-white/5' };
 }
 
-function BookCarousel({ books, adminEmails, color = 'red' }) {
+function BookCarousel({ books, adminIds, color = 'red' }) {
   const scrollRef = useRef(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(true);
@@ -78,7 +78,7 @@ function BookCarousel({ books, adminEmails, color = 'red' }) {
         <div className="flex gap-4" style={{ width: 'max-content' }}>
           {books.map((book, idx) => {
             const style = getRankStyle(idx);
-            const isUserAdmin = adminEmails.includes(book.profiles?.email);
+            const isUserAdmin = Boolean(book.user_id && adminIds.includes(book.user_id));
             return (
               <div key={book.id} className="group relative w-[140px] md:w-[180px]" style={{ flexShrink: 0 }}>
                 <Link href={`/kitap/${book.id}`}>
@@ -142,14 +142,17 @@ export default function LeaderboardPage({ initial = null }) {
   const [monthlyTopBooks, setMonthlyTopBooks] = useState(initial?.monthlyTopBooks || []);
   const [allTimeTopBooks, setAllTimeTopBooks] = useState(initial?.allTimeTopBooks || []);
   const [lastWeekChampions, setLastWeekChampions] = useState(initial?.lastWeekChampions || { writer: null, commenter: null, book: null });
-  const [adminEmails, setAdminEmails] = useState(initial?.adminEmails || []);
+  const [adminIds, setAdminIds] = useState(initial?.adminIds || []);
+  const [adminUsernames, setAdminUsernames] = useState(initial?.adminUsernames || []);
+  const isAdminName = (name) => Boolean(name && adminUsernames.includes(`${name}`.toLowerCase()));
 
   useEffect(() => {
     if (initial) return;
     // Yedek: sunucu verisi gelmediyse aynı hesaplamayı tarayıcıda yap.
     computeLeaderboard(supabase)
       .then((data) => {
-        setAdminEmails(data.adminEmails);
+        setAdminIds(data.adminIds);
+        setAdminUsernames(data.adminUsernames || []);
         setTopWriters(data.topWriters);
         setTopCommenters(data.topCommenters);
         setWeeklyTopBooks(data.weeklyTopBooks);
@@ -198,7 +201,7 @@ export default function LeaderboardPage({ initial = null }) {
                     <div className="w-14 h-14 md:w-20 md:h-20 rounded-full overflow-hidden border-2 md:border-4 border-yellow-500 group-hover:scale-110 transition-transform bg-gray-200 dark:bg-gray-800">
                       {lastWeekChampions.writer.avatar && <img src={lastWeekChampions.writer.avatar} className="w-full h-full object-cover" alt="" />}
                     </div>
-                    <Username username={lastWeekChampions.writer.username} isAdmin={adminEmails.includes(lastWeekChampions.writer.email)} isPremium={lastWeekChampions.writer.role === 'premium'} className="font-bold text-xs md:text-base group-hover:text-yellow-500 transition-colors" />
+                    <Username username={lastWeekChampions.writer.username} isAdmin={isAdminName(lastWeekChampions.writer.username)} isPremium={lastWeekChampions.writer.role === 'premium'} className="font-bold text-xs md:text-base group-hover:text-yellow-500 transition-colors" />
                     <p className="text-[10px] md:text-xs text-gray-400 font-medium">{formatNumber(lastWeekChampions.writer.totalWords)} kelime</p>
                   </Link>
                 </div>
@@ -230,7 +233,7 @@ export default function LeaderboardPage({ initial = null }) {
                     <div className="w-14 h-14 md:w-20 md:h-20 rounded-full overflow-hidden border-2 md:border-4 border-yellow-500 group-hover:scale-110 transition-transform bg-gray-200 dark:bg-gray-800">
                       {lastWeekChampions.commenter.avatar && <img src={lastWeekChampions.commenter.avatar} className="w-full h-full object-cover" alt="" />}
                     </div>
-                    <Username username={lastWeekChampions.commenter.username} isAdmin={adminEmails.includes(lastWeekChampions.commenter.email)} isPremium={lastWeekChampions.commenter.role === 'premium'} className="font-bold text-xs md:text-base group-hover:text-yellow-500 transition-colors" />
+                    <Username username={lastWeekChampions.commenter.username} isAdmin={isAdminName(lastWeekChampions.commenter.username)} isPremium={lastWeekChampions.commenter.role === 'premium'} className="font-bold text-xs md:text-base group-hover:text-yellow-500 transition-colors" />
                     <p className="text-[10px] md:text-xs text-gray-400 font-medium">{lastWeekChampions.commenter.count} yorum</p>
                   </Link>
                 </div>
@@ -250,7 +253,7 @@ export default function LeaderboardPage({ initial = null }) {
               {topWriters.length === 0 ? <p className="text-gray-500 italic text-center py-10">Veri yok.</p> : (
                 topWriters.map((writer, idx) => {
                   const style = getRankStyle(idx);
-                  const isUserAdmin = adminEmails.includes(writer.email);
+                  const isUserAdmin = isAdminName(writer.username);
                   return (
                     <Link href={`/yazar/${writer.username}`} key={writer.userId} className="flex items-center gap-4 group p-2 hover:bg-gray-50 dark:hover:bg-white/5 rounded-2xl transition-all">
                       <div className={`w-10 h-10 md:w-12 md:h-12 flex items-center justify-center rounded-xl font-black text-lg ${style.bg} ${style.color}`}>{style.icon}</div>
@@ -285,7 +288,7 @@ export default function LeaderboardPage({ initial = null }) {
               {topCommenters.length === 0 ? <p className="text-gray-500 italic text-center py-10">Veri yok.</p> : (
                 topCommenters.map((user, idx) => {
                   const style = getRankStyle(idx);
-                  const isUserAdmin = adminEmails.includes(user.email);
+                  const isUserAdmin = isAdminName(user.username);
                   return (
                     <Link href={`/yazar/${user.username}`} key={user.userId} className="flex items-center gap-4 group p-2 hover:bg-gray-50 dark:hover:bg-white/5 rounded-2xl transition-all">
                       <div className={`w-10 h-10 md:w-12 md:h-12 flex items-center justify-center rounded-xl font-black text-lg ${style.bg} ${style.color}`}>{style.icon}</div>
@@ -319,7 +322,7 @@ export default function LeaderboardPage({ initial = null }) {
           {weeklyTopBooks.length === 0 ? (
             <div className="text-gray-500 text-center py-10 border border-dashed border-gray-700 rounded-xl">Bu hafta okuma verisi bulunamadı.</div>
           ) : (
-            <BookCarousel books={weeklyTopBooks} adminEmails={adminEmails} color="red" />
+            <BookCarousel books={weeklyTopBooks} adminIds={adminIds} color="red" />
           )}
         </div>
 
@@ -331,7 +334,7 @@ export default function LeaderboardPage({ initial = null }) {
           {monthlyTopBooks.length === 0 ? (
             <div className="text-gray-500 text-center py-10 border border-dashed border-gray-700 rounded-xl">Veri yükleniyor veya bulunamadı.</div>
           ) : (
-            <BookCarousel books={monthlyTopBooks} adminEmails={adminEmails} color="yellow" />
+            <BookCarousel books={monthlyTopBooks} adminIds={adminIds} color="yellow" />
           )}
         </div>
 
@@ -343,7 +346,7 @@ export default function LeaderboardPage({ initial = null }) {
           {allTimeTopBooks.length === 0 ? (
             <div className="text-gray-500 text-center py-10 border border-dashed border-gray-700 rounded-xl">Veri yükleniyor veya bulunamadı.</div>
           ) : (
-            <BookCarousel books={allTimeTopBooks} adminEmails={adminEmails} color="purple" />
+            <BookCarousel books={allTimeTopBooks} adminIds={adminIds} color="purple" />
           )}
         </div>
       </div>

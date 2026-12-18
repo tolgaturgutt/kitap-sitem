@@ -9,6 +9,7 @@ import imageCompression from 'browser-image-compression';
 import AdminRewardedAdStats from '@/components/AdminRewardedAdStats';
 import AdminBanDialog, { formatBanUntil, isCurrentlyBanned } from '@/components/AdminBanDialog';
 import AdminWarnedUsers from '@/components/AdminWarnedUsers';
+import { EVENT_COLS, PROFILE_COLS } from '@/lib/columns';
 
 // --- İKONLAR ---
 const Icons = {
@@ -125,7 +126,7 @@ const [loadingEvents, setLoadingEvents] = useState(false);
 
     let supabaseQuery = supabase
       .from('profiles')
-      .select('*', { count: 'exact' })
+      .select(PROFILE_COLS, { count: 'exact' })
       .order('created_at', { ascending: false })
       .range(from, to);
 
@@ -190,7 +191,7 @@ const [loadingEvents, setLoadingEvents] = useState(false);
     setLoadingBanned(true);
     const { data, error } = await supabase
       .from('banned_words')
-      .select('*')
+      .select('id, word, is_active, created_at')
       .order('created_at', { ascending: false });
 
     if (!error) {
@@ -220,7 +221,7 @@ const [loadingEvents, setLoadingEvents] = useState(false);
   const { data, error } = await supabase
     .from('events')
     .select(`
-      *,
+      ${EVENT_COLS},
       event_participants:event_participants!event_participants_event_id_fkey(count)
     `)
     .order('created_at', { ascending: false });
@@ -279,8 +280,8 @@ const [loadingEvents, setLoadingEvents] = useState(false);
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return router.push('/giris');
     setAdminEmail(user.email);
-    const { data: admin } = await supabase.from('announcement_admins').select().eq('user_email', user.email).maybeSingle();
-    if (!admin) { toast.error('Yetkisiz!'); return router.push('/'); }
+    const { data: admin } = await supabase.rpc('is_current_user_admin');
+    if (admin !== true) { toast.error('Yetkisiz!'); return router.push('/'); }
     setIsAdmin(true); setLoading(false);
   }, [router]);
 

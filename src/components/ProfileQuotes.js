@@ -6,7 +6,7 @@ import QuoteCard from '@/components/QuoteCard';
 import QuoteModal from '@/components/QuoteModal';
 import { fetchBookQuotes } from '@/lib/quotes';
 
-export default function ProfileQuotes({ profile, user, adminEmails = [] }) {
+export default function ProfileQuotes({ profile, user, adminIds = [] }) {
   const [quotes, setQuotes] = useState([]);
   const [selectedQuote, setSelectedQuote] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -24,7 +24,7 @@ export default function ProfileQuotes({ profile, user, adminEmails = [] }) {
       const visibleQuotes = data.filter((quote) => quote.books && !quote.books.is_draft);
       const bookAuthorIds = [...new Set(visibleQuotes.map((quote) => quote.books?.user_id).filter(Boolean))];
       const { data: bookAuthors } = bookAuthorIds.length
-        ? await supabase.from('profiles').select('id, username, avatar_url, email, role').in('id', bookAuthorIds)
+        ? await supabase.from('profiles').select('id, username, avatar_url, role').in('id', bookAuthorIds)
         : { data: [] };
       const bookAuthorMap = new Map((bookAuthors || []).map((bookAuthor) => [bookAuthor.id, bookAuthor]));
 
@@ -39,8 +39,8 @@ export default function ProfileQuotes({ profile, user, adminEmails = [] }) {
     if (profile?.id) loadQuotes();
   }, [profile]);
 
-  const viewerIsAdmin = Boolean(user?.email && adminEmails.some((email) => email.toLowerCase() === user.email.toLowerCase()));
-  const ownerIsAdmin = Boolean(profile?.email && adminEmails.some((email) => email.toLowerCase() === profile.email.toLowerCase()));
+  const viewerIsAdmin = Boolean(user?.id && adminIds.includes(user.id));
+  const ownerIsAdmin = Boolean(profile?.id && adminIds.includes(profile.id));
 
   return (
     <div>
@@ -50,7 +50,7 @@ export default function ProfileQuotes({ profile, user, adminEmails = [] }) {
           user={user}
           isAdmin={viewerIsAdmin}
           ownerIsAdmin={ownerIsAdmin}
-          adminEmails={adminEmails}
+          adminIds={adminIds}
           onClose={() => setSelectedQuote(null)}
           onUpdated={(quoteId, changes) => {
             setQuotes((current) => current
@@ -68,7 +68,7 @@ export default function ProfileQuotes({ profile, user, adminEmails = [] }) {
         </div>
       ) : quotes.length ? (
         <div className="grid gap-4 md:grid-cols-2">
-          {quotes.map((quote) => <QuoteCard key={quote.id} quote={quote} onClick={setSelectedQuote} adminEmails={adminEmails} />)}
+          {quotes.map((quote) => <QuoteCard key={quote.id} quote={quote} onClick={setSelectedQuote} adminIds={adminIds} />)}
         </div>
       ) : (
         <div className="py-16 text-center text-[10px] font-black uppercase tracking-widest text-gray-500">Henüz paylaşılmış alıntı yok.</div>

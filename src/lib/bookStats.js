@@ -6,14 +6,11 @@ export const BOOK_LIST_STATS_SELECT = [
   'is_completed',
   'is_editors_choice',
   'user_id',
-  'user_email',
   'username',
-  'author_email',
   'author_role',
   'co_author_id',
   'co_author_status',
   'co_author_name',
-  'co_author_email',
   'co_author_role',
   'total_comments',
   'total_votes',
@@ -21,12 +18,21 @@ export const BOOK_LIST_STATS_SELECT = [
   'interaction_score',
 ].join(',');
 
-export function normalizeBookStat(book, adminEmails = []) {
+// Admin kullanıcı id'leri (email'siz). Hata olursa boş liste: sadece rozet görünmez.
+export async function fetchAdminIds(client) {
+  const { data, error } = await client.rpc('get_admin_user_ids');
+  if (error) return [];
+  return (data || [])
+    .map((row) => (typeof row === 'string' ? row : row?.get_admin_user_ids || row?.id))
+    .filter(Boolean);
+}
+
+export function normalizeBookStat(book, adminIds = []) {
   return {
     ...book,
-    is_admin: adminEmails.includes(book.author_email || book.user_email),
+    is_admin: Boolean(book.user_id && adminIds.includes(book.user_id)),
     co_author_is_admin: Boolean(
-      book.co_author_email && adminEmails.includes(book.co_author_email)
+      book.co_author_status === 'accepted' && book.co_author_id && adminIds.includes(book.co_author_id)
     ),
     totalComments: Number(book.total_comments) || 0,
     totalVotes: Number(book.total_votes) || 0,

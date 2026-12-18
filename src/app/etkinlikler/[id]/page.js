@@ -7,6 +7,8 @@ import Link from 'next/link';
 import toast from 'react-hot-toast';
 import Username from '@/components/Username';
 import BookCoverImage from '@/components/BookCoverImage';
+import { getAdminIds } from '@/lib/admins';
+import { EVENT_COLS, EVENT_PARTICIPANT_COLS } from '@/lib/columns';
 
 export default function EtkinlikDetay({ params }) {
   const { id } = use(params);
@@ -17,7 +19,7 @@ export default function EtkinlikDetay({ params }) {
   const [champion, setChampion] = useState(null);
   const [user, setUser] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [adminEmails, setAdminEmails] = useState([]);
+  const [adminIds, setAdminIds] = useState([]);
 
   const [userBooks, setUserBooks] = useState([]);
   const [selectedBook, setSelectedBook] = useState(null);
@@ -38,19 +40,19 @@ export default function EtkinlikDetay({ params }) {
     // katılımcı profilleri tek tek değil tek sorguda gelir.
     const [
       { data: { user: currentUser } },
-      { data: adminList },
+      adminIdList,
       { data: eventData, error: eventError },
       { data: participantsData, error: participantsError },
     ] = await Promise.all([
       supabase.auth.getUser(),
-      supabase.from('announcement_admins').select('user_email'),
-      supabase.from('events').select('*').eq('id', id).single(),
+      getAdminIds(),
+      supabase.from('events').select(EVENT_COLS).eq('id', id).single(),
       supabase
         .from('event_participants')
         .select(
           `
-          *,
-          book:books(id, title, cover_url, user_email),
+          ${EVENT_PARTICIPANT_COLS},
+          book:books(id, title, cover_url, user_id),
           chapter:chapters(id, title, word_count)
         `
         )
@@ -60,9 +62,9 @@ export default function EtkinlikDetay({ params }) {
     ]);
 
     setUser(currentUser);
-    const emails = adminList?.map((a) => a.user_email.toLowerCase()) || [];
-    setAdminEmails(emails);
-    if (currentUser && emails.includes(currentUser.email.toLowerCase())) {
+    const adminIdSet = adminIdList || [];
+    setAdminIds(adminIdSet);
+    if (currentUser && adminIdSet.includes(currentUser.id)) {
       setIsAdmin(true);
     }
 
@@ -75,20 +77,20 @@ export default function EtkinlikDetay({ params }) {
     setEvent(eventData);
 
     if (!participantsError && participantsData) {
-      const participantEmails = [...new Set(participantsData.map((item) => item.user_email).filter(Boolean))];
-      const { data: profiles } = participantEmails.length
-        ? await supabase.from('profiles').select('avatar_url, username, role, email').in('email', participantEmails)
+      const participantIds = [...new Set(participantsData.map((item) => item.user_id).filter(Boolean))];
+      const { data: profiles } = participantIds.length
+        ? await supabase.from('profiles').select('id, avatar_url, username, role').in('id', participantIds)
         : { data: [] };
-      const profilesByEmail = new Map((profiles || []).map((profile) => [profile.email, profile]));
+      const profilesById = new Map((profiles || []).map((profile) => [profile.id, profile]));
 
       const participantsWithProfiles = participantsData.map((participant) => {
-        const profile = profilesByEmail.get(participant.user_email);
+        const profile = profilesById.get(participant.user_id);
         return {
           ...participant,
           avatar_url: profile?.avatar_url || null,
           display_username: profile?.username || participant.username,
           role: profile?.role,
-          is_admin: emails.includes(participant.user_email?.toLowerCase()),
+          is_admin: Boolean(participant.user_id && adminIdSet.includes(participant.user_id)),
         };
       });
 
@@ -106,7 +108,7 @@ export default function EtkinlikDetay({ params }) {
       toast.error('Katılmak için giriş yapmalısın!');
       return;
     }
-    if (participants.some((p) => p.user_email === user.email)) {
+    if (participants.some((p) => p.user_id === user.id)) {
       toast.error('Bu etkinliğe zaten katıldın!');
       return;
     }
@@ -122,7 +124,7 @@ export default function EtkinlikDetay({ params }) {
     const { data: books } = await supabase
       .from('books')
       .select('id, title, cover_url')
-      .eq('user_email', user.email)
+      .eq('user_id', user.id)
       .eq('is_draft', false);
 
     if (!books || books.length === 0) {
@@ -180,6 +182,7 @@ export default function EtkinlikDetay({ params }) {
       {
         event_id: id,
         user_email: user.email,
+        user_id: user.id,
         username: username,
         book_id: selectedBook.id,
         chapter_id: selectedChapter.id,
@@ -208,7 +211,7 @@ export default function EtkinlikDetay({ params }) {
       .from('event_participants')
       .delete()
       .eq('event_id', id)
-      .eq('user_email', user.email);
+      .eq('user_id', user.id);
 
     if (!error) {
       toast.success('Etkinlikten çekildin');
@@ -585,7 +588,7 @@ export default function EtkinlikDetay({ params }) {
           {user && isEventActive && (
             <div className="px-4 sm:px-8 md:px-12 pb-4 sm:pb-8">
               <div className="mt-3 sm:mt-6 flex gap-2 sm:gap-4">
-                {participants.some((p) => p.user_email === user.email) ? (
+                {participants.some((p) => p.user_id === user.id) ? (
                   <button
                     onClick={handleWithdraw}
                     className="flex-1 px-4 sm:px-8 py-3 sm:py-4 bg-gray-200 dark:bg-white/10 text-gray-700 dark:text-gray-300 rounded-2xl font-black uppercase text-[11px] sm:text-sm hover:bg-gray-300 dark:hover:bg-white/20 transition-all"

@@ -10,6 +10,7 @@ import imageCompression from 'browser-image-compression';
 
 import BookCoverImage from '@/components/BookCoverImage';
 import AdminPanoDuration, { applyPanoDuration } from '@/components/AdminPanoDuration';
+import { getAdminIds } from '@/lib/admins';
 
 export default function PanoEkle() {
   const router = useRouter();
@@ -26,7 +27,7 @@ export default function PanoEkle() {
   const [searchQuery, setSearchQuery] = useState('');
   const [showBookDropdown, setShowBookDropdown] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [adminEmails, setAdminEmails] = useState([]);
+  const [adminIds, setAdminIds] = useState([]);
   const [panoImageUrl, setPanoImageUrl] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
   const [hasPoll, setHasPoll] = useState(false);
@@ -55,16 +56,13 @@ export default function PanoEkle() {
       setUsername(uname);
 
       // Admin listesini çek
-      const { data: adminList } = await supabase
-        .from('announcement_admins')
-        .select('user_email');
-      const emails = adminList?.map(a => a.user_email) || [];
-      setAdminEmails(emails);
+      const emails = await getAdminIds();
+      setAdminIds(emails);
 
     // ✅ KENDİ KİTAPLARI + ORTAK YAZAR OLDUĞU KİTAPLARI GETİR
       let { data: allBooks } = await supabase
         .from('books')
-        .select('id, title, cover_url, user_email, username, chapters(id, is_draft)')
+        .select('id, title, cover_url, user_id, username, chapters(id, is_draft)')
         .eq('is_draft', false)
         // 👇 DEĞİŞEN KISIM: Ya sahibi benim, ya da onaylanmış ortak yazarım
         .or(`user_id.eq.${activeUser.id},and(co_author_id.eq.${activeUser.id},co_author_status.eq.accepted)`)
@@ -80,13 +78,13 @@ export default function PanoEkle() {
             const { data: authorProfile } = await supabase
               .from('profiles')
               .select('avatar_url')
-              .eq('email', book.user_email)
-              .single();
+              .eq('id', book.user_id)
+              .maybeSingle();
 
             return {
               ...book,
               avatar_url: authorProfile?.avatar_url || null,
-              is_admin: emails.includes(book.user_email)
+              is_admin: Boolean(book.user_id && emails.includes(book.user_id))
             };
           })
         );
@@ -123,7 +121,7 @@ export default function PanoEkle() {
   const filteredBooks = books.filter(b => 
     b.title.toLowerCase().includes(searchQuery.toLowerCase())
   );
-  const isAdmin = Boolean(user?.email && adminEmails.includes(user.email));
+  const isAdmin = Boolean(user?.id && adminIds.includes(user.id));
 
   function normalizePollOptions(values = []) {
     return values.map(value => value.trim()).filter(value => value.length > 0);
@@ -270,6 +268,7 @@ export default function PanoEkle() {
 
     const payload = {
       user_email: user.email,
+      user_id: user.id,
       username: username,
       title: title.trim(),
       content: content.trim(),
@@ -562,7 +561,7 @@ export default function PanoEkle() {
                           {book.avatar_url ? (
                             <img src={book.avatar_url} className="w-full h-full object-cover" alt="" />
                           ) : (
-                            book.user_email[0].toUpperCase()
+                            (book.username || '?')[0].toUpperCase()
                           )}
                         </div>
 
@@ -597,7 +596,7 @@ export default function PanoEkle() {
                   {selectedBook.avatar_url ? (
                     <img src={selectedBook.avatar_url} className="w-full h-full object-cover" alt="" />
                   ) : (
-                    selectedBook.user_email[0].toUpperCase()
+                    (selectedBook.username || '?')[0].toUpperCase()
                   )}
                 </div>
 

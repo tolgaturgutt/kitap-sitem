@@ -10,6 +10,8 @@ import PanoModal from '@/components/PanoModal'; // ✅ MODAL IMPORT EDİLDİ
 
 import BookCoverImage from '@/components/BookCoverImage';
 import { useBlocks } from '@/lib/blocks';
+import { getAdminIds } from '@/lib/admins';
+import { PANO_COLS } from '@/lib/columns';
 
 export default function TumPanolar() {
   const { isHidden } = useBlocks();
@@ -18,7 +20,7 @@ export default function TumPanolar() {
   const [loading, setLoading] = useState(true);
   const [selectedPano, setSelectedPano] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [adminEmails, setAdminEmails] = useState([]);
+  const [adminIds, setAdminIds] = useState([]);
 
   // Not: Eski modal state'leri (likes, comments vb.) silindi, PanoModal hallediyor.
 
@@ -31,14 +33,14 @@ export default function TumPanolar() {
 
       const [
         { data: { session } },
-        { data: admins },
+        admins,
         { data: panosData, error: panosError },
       ] = await Promise.all([
         supabase.auth.getSession(),
-        supabase.from('announcement_admins').select('user_email'),
+        getAdminIds(),
         supabase
           .from('panolar')
-          .select('*, books(title, cover_url, is_draft), chapters(id, title, is_draft)')
+          .select(`${PANO_COLS}, books(title, cover_url, is_draft), chapters(id, title, is_draft)`)
           .or(`created_at.gte.${yesterday.toISOString()},expires_at.gt.${new Date().toISOString()}`)
           .order('created_at', { ascending: false }),
       ]);
@@ -46,9 +48,9 @@ export default function TumPanolar() {
       const activeUser = session?.user || null;
       setUser(activeUser);
 
-      const emails = admins?.map(a => a.user_email) || [];
-      setAdminEmails(emails);
-      setIsAdmin(Boolean(activeUser && emails.includes(activeUser.email)));
+      const emails = admins || [];
+      setAdminIds(emails);
+      setIsAdmin(Boolean(activeUser && emails.includes(activeUser.id)));
 
       if (panosError) throw panosError;
 
@@ -58,23 +60,23 @@ export default function TumPanolar() {
       );
 
       if (publicPanos.length > 0) {
-        const userEmails = [
-          ...new Set(publicPanos.map(pano => pano.user_email).filter(Boolean)),
+        const userIds = [
+          ...new Set(publicPanos.map(pano => pano.user_id).filter(Boolean)),
         ];
         const { data: profiles, error: profilesError } = await supabase
           .from('profiles')
-          .select('email, username, avatar_url, role')
-          .in('email', userEmails);
+          .select('id, username, avatar_url, role')
+          .in('id', userIds);
 
         if (profilesError) throw profilesError;
 
         const profilesByEmail = new Map(
-          (profiles || []).map(profile => [profile.email, profile])
+          (profiles || []).map(profile => [profile.id, profile])
         );
         setPanos(
           publicPanos.map(pano => ({
             ...pano,
-            profiles: profilesByEmail.get(pano.user_email) || null,
+            profiles: profilesByEmail.get(pano.user_id) || null,
           }))
         );
       } else {
@@ -121,10 +123,10 @@ export default function TumPanolar() {
         selectedPano={selectedPano} 
         onClose={() => setSelectedPano(null)} 
         user={user}
-        adminEmails={adminEmails}
+        adminIds={adminIds}
         isAdmin={isAdmin}
         // Panoyu açan kişi panonun sahibi mi?
-        isOwner={user && selectedPano && (user.email === selectedPano.user_email)}
+        isOwner={user && selectedPano && (user.id === selectedPano.user_id)}
         onDelete={handleModalDelete}
       />
 
@@ -183,13 +185,13 @@ export default function TumPanolar() {
                       onError={(e) => { e.target.src = '/avatar-placeholder.png' }}
                     />
                     <Link 
-                      href={pano.user_email === user?.email ? '/profil' : `/yazar/${pano.profiles?.username || pano.username}`}
+                      href={user && pano.user_id === user.id ? '/profil' : `/yazar/${pano.profiles?.username || pano.username}`}
                       onClick={(e) => e.stopPropagation()}
                       className="text-[10px] font-black hover:text-red-600 transition-colors"
                     >
                      <Username
   username={pano.profiles?.username || pano.username}
-  isAdmin={adminEmails.includes(pano.user_email)}
+  isAdmin={adminIds.includes(pano.user_id)}
   isPremium={pano.profiles?.role === 'premium'} // 👈 YENİ EKLENEN
 />
                     </Link>

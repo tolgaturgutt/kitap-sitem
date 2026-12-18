@@ -1,21 +1,25 @@
 import { supabase } from '@/lib/supabase';
 
-let adminEmailsRequest = null;
+// Admin kullanıcıların id'leri (email'siz). Veritabanındaki get_admin_user_ids RPC'si.
+let adminIdsRequest = null;
 
-export function getAdminEmails() {
-  if (!adminEmailsRequest) {
-    adminEmailsRequest = supabase
-      .from('announcement_admins')
-      .select('user_email')
-      .then(({ data, error }) => {
-        if (error) {
-          adminEmailsRequest = null;
-          return [];
-        }
-
-        return data?.map(admin => admin.user_email) || [];
-      });
+export function getAdminIds() {
+  if (!adminIdsRequest) {
+    adminIdsRequest = supabase.rpc('get_admin_user_ids').then(({ data, error }) => {
+      if (error) {
+        adminIdsRequest = null;
+        return [];
+      }
+      return (data || [])
+        .map((row) => (typeof row === 'string' ? row : row?.get_admin_user_ids || row?.id))
+        .filter(Boolean);
+    });
   }
+  return adminIdsRequest;
+}
 
-  return adminEmailsRequest;
+// Oturumdaki kullanıcı admin mi?
+export async function isCurrentUserAdmin() {
+  const { data, error } = await supabase.rpc('is_current_user_admin');
+  return !error && data === true;
 }

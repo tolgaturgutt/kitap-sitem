@@ -168,14 +168,10 @@ async function fetchBaseBadgeCounts(supabase, userId) {
     }
   }
 
-  const [{ data: profile }, commentResult] = await Promise.all([
-    supabase.from('profiles').select('email').eq('id', userId).maybeSingle(),
-    supabase.from('comments').select('*', { count: 'exact', head: true }).eq('user_id', userId),
+  const [commentResult, voteResult] = await Promise.all([
+    supabase.from('comments').select('id', { count: 'exact', head: true }).eq('user_id', userId),
+    supabase.from('chapter_votes').select('id', { count: 'exact', head: true }).eq('user_id', userId),
   ]);
-
-  const voteResult = profile?.email
-    ? await supabase.from('chapter_votes').select('*', { count: 'exact', head: true }).eq('user_email', profile.email)
-    : { count: 0 };
 
   return {
     commentCount: Number(commentResult.count || 0),
@@ -198,7 +194,7 @@ export async function fetchCommentBadgeCounts(supabase, comments = []) {
   const results = await Promise.all(userIds.map(async userId => {
     const { count } = await supabase
       .from('comments')
-      .select('*', { count: 'exact', head: true })
+      .select('id', { count: 'exact', head: true })
       .eq('user_id', userId);
     return [userId, Number(count || 0)];
   }));

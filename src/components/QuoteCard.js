@@ -4,11 +4,11 @@ import BookCoverImage from '@/components/BookCoverImage';
 import Username from '@/components/Username';
 import Image from 'next/image';
 
-export default function QuoteCard({ quote, onClick, adminEmails = [], className = '' }) {
+export default function QuoteCard({ quote, onClick, adminIds = [], className = '' }) {
   const author = quote.profile || {};
-  const authorIsAdmin = Boolean(author.email && adminEmails.some((email) => email.toLowerCase() === author.email.toLowerCase()));
+  const authorIsAdmin = Boolean(author?.id && adminIds.includes(author.id));
   const bookAuthor = quote.bookAuthor || {};
-  const bookAuthorIsAdmin = Boolean(bookAuthor.email && adminEmails.some((email) => email.toLowerCase() === bookAuthor.email.toLowerCase()));
+  const bookAuthorIsAdmin = Boolean(bookAuthor?.id && adminIds.includes(bookAuthor.id));
 
   return (
     <button

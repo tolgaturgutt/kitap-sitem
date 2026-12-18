@@ -184,16 +184,8 @@ export default function GirisSayfasi() {
           throw new Error('Bu kullanıcı adı zaten kullanımda. Lütfen farklı bir tane deneyin.');
         }
 
-        // ✅ 2. ADIM: EMAIL KONTROL ET (Profiles tablosunda)
-        const { data: existingEmail, error: emailCheckError } = await supabase
-          .from('profiles')
-          .select('email')
-          .eq('email', cleanLogin.toLowerCase())
-          .maybeSingle();
-
-        if (existingEmail) {
-          throw new Error('Bu e-posta zaten kayıtlı. Giriş yapmayı deneyin.');
-        }
+        // (Email'in kayıtlı olup olmadığı artık profiles'tan sorgulanmaz;
+        // Supabase'in kayıt cevabından anlaşılır — aşağıya bak.)
 
         // ✅ 3. ADIM: AUTH KAYIT İŞLEMİ
         const { data: authData, error: signUpError } = await supabase.auth.signUp({
@@ -217,6 +209,11 @@ export default function GirisSayfasi() {
 
         if (!authData.user) {
           throw new Error('Kayıt oluşturulamadı. Lütfen tekrar deneyin.');
+        }
+
+        // Supabase, zaten kayıtlı bir email için hata yerine kimliksiz bir kullanıcı döndürür.
+        if (Array.isArray(authData.user.identities) && authData.user.identities.length === 0) {
+          throw new Error('Bu e-posta zaten kayıtlı. Giriş yapmayı deneyin.');
         }
 
        // ✅ 6. ADIM: BAŞARILI KAYIT - MAIL ONAYI BEKLEME MODU
@@ -254,14 +251,17 @@ setAgreed(false);
           // ✅ Kullanıcı adını temizle (boşluk varsa sil)
           const cleanedUsername = cleanLogin.toLowerCase().replace(/\s+/g, '');
           
-          const { data, error: profileError } = await supabase
-            .from('profiles')
-            .select('email')
-            .eq('username', cleanedUsername)
-            .single();
+          // Email'i yalnızca şifre doğruysa veritabanı verir.
+          const { data, error: lookupError } = await supabase.rpc('resolve_login_email', {
+            p_username: cleanedUsername,
+            p_password: cleanPassword,
+          });
 
-          if (profileError || !data) throw new Error('Hesap bulunamadı.');
-          finalEmail = data.email;
+          if (lookupError) {
+            throw new Error(lookupError.message?.includes('Çok fazla') ? lookupError.message : 'Giriş yapılamadı. Biraz sonra tekrar deneyin.');
+          }
+          if (!data) throw new Error('Kullanıcı adı veya şifre hatalı.');
+          finalEmail = String(data);
         }
         
         const { data, error } = await supabase.auth.signInWithPassword({

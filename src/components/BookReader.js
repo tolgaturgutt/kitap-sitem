@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import toast from 'react-hot-toast';
 import { sanitizeChapterHtml } from '@/lib/chapterContent';
+import { COMMENT_COLS } from '@/lib/columns';
 
 // İkonlar
 const Icons = {
@@ -49,19 +50,15 @@ export default function BookReader({ content, bookId, chapterId }) {
       setUser(user);
 
       if (user) {
-        const { data } = await supabase
-          .from('announcement_admins')
-          .select('user_email')
-          .eq('user_email', user.email)
-          .maybeSingle();
-        if (data) setIsAdmin(true);
+        const { data } = await supabase.rpc('is_current_user_admin');
+        if (data === true) setIsAdmin(true);
       }
     }
 
     async function loadComments() {
       const { data } = await supabase
         .from('comments')
-        .select('*, profiles(username, avatar_url)')
+        .select(`${COMMENT_COLS}, profiles(username, avatar_url)`)
         .eq('chapter_id', chapterId)
         .order('created_at', { ascending: true });
 
@@ -84,7 +81,7 @@ export default function BookReader({ content, bookId, chapterId }) {
       paragraph_id: activeParagraph, 
       user_email: user.email, 
       user_id: user.id 
-    }]).select('*, profiles(username, avatar_url)').single();
+    }]).select(`${COMMENT_COLS}, profiles(username, avatar_url)`).single();
     
     if (!error) { 
       setComments([...comments, data]); 
@@ -163,7 +160,7 @@ export default function BookReader({ content, bookId, chapterId }) {
                 comments.filter(c => c.paragraph_id === activeParagraph).map(c => (
                   <div key={c.id} className="group relative flex gap-3 animate-in fade-in duration-300">
                     <div className="w-8 h-8 rounded-full bg-gray-100 dark:bg-white/10 flex items-center justify-center text-[10px] font-black shrink-0 overflow-hidden">
-                       {c.profiles?.avatar_url ? <img src={c.profiles.avatar_url} className="w-full h-full object-cover" alt="avatar"/> : (c.profiles?.username || c.user_email || "?")[0].toUpperCase()}
+                       {c.profiles?.avatar_url ? <img src={c.profiles.avatar_url} className="w-full h-full object-cover" alt="avatar"/> : (c.profiles?.username || c.username || "?")[0].toUpperCase()}
                     </div>
                     <div className="flex-1">
                       <div className="flex justify-between items-start">

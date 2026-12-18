@@ -7,6 +7,8 @@ import Link from 'next/link';
 import toast from 'react-hot-toast';
 import Username from '@/components/Username';
 import BookCoverImage from '@/components/BookCoverImage';
+import { getAdminIds } from '@/lib/admins';
+import { BOOK_COLS } from '@/lib/columns';
 
 // --- YARDIMCI: SAYI FORMATLAMA ---
 function formatNumber(num) {
@@ -24,7 +26,7 @@ export default function KitaplarimSayfasi() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('eserlerim');
   const [showCreateMenu, setShowCreateMenu] = useState(false);
-  const [adminEmails, setAdminEmails] = useState([]);
+  const [adminIds, setAdminIds] = useState([]);
 
   useEffect(() => {
     async function getData() {
@@ -33,32 +35,30 @@ export default function KitaplarimSayfasi() {
       setUser(activeUser);
 
       // HIZ: Üç sorgu aynı anda.
-      const [{ data: adminList }, { data: written }, { data: follows }] = await Promise.all([
-        supabase.from('announcement_admins').select('user_email'),
+      const [adminIdList, { data: written }, { data: follows }] = await Promise.all([
+        getAdminIds(),
         supabase
           .from('books')
-          .select('*, total_comment_count, total_votes, chapters(id, title, views, word_count, order_no, is_draft)')
+          .select(`${BOOK_COLS}, chapters(id, title, views, word_count, order_no, is_draft)`)
           .or(`user_id.eq.${activeUser.id},and(co_author_id.eq.${activeUser.id},co_author_status.eq.accepted)`)
           .order('created_at', { ascending: false }),
         supabase
           .from('follows')
           .select(`
-            *, 
+            id, book_id, created_at,
             books!inner(
-              *, 
-              total_comment_count,
-              total_votes, 
+              ${BOOK_COLS},
               chapters(id, views),
-              profiles:user_id(username, role, email),
-              co_author:profiles!co_author_id(username, email, role)
+              profiles:user_id(username, role),
+              co_author:profiles!co_author_id(username, role)
             )
           `)
-          .eq('user_email', activeUser.email)
+          .eq('user_id', activeUser.id)
           .eq('books.is_draft', false)
           .order('created_at', { ascending: false }),
       ]);
-      const emails = adminList?.map(a => a.user_email) || [];
-      setAdminEmails(emails);
+      const emails = adminIdList || [];
+      setAdminIds(emails);
 
       // ❌ SİLİNDİ: const { data: votesData }... (SİTEYİ YAVAŞLATAN KOD GİTTİ)
 
@@ -110,11 +110,9 @@ export default function KitaplarimSayfasi() {
 
           const profile = book.profiles;
           const displayUsername = profile?.username || book.username;
-          const ownerEmail = profile?.email || book.user_email;
 
           // YENİ: Ortak yazar verilerini hazırla
           const hasAcceptedCoAuthor = book.co_author_id && book.co_author_status === 'accepted' && book.co_author;
-          const coAuthorEmail = book.co_author?.email;
 
           const totalViews = book.chapters?.reduce((sum, c) => sum + (c.views || 0), 0) || 0;
           const totalVotes = book.total_votes || 0;
@@ -124,11 +122,11 @@ export default function KitaplarimSayfasi() {
             ...book,
             username: displayUsername,
             role: profile?.role,
-            is_admin: emails.includes(ownerEmail),
+            is_admin: Boolean(book.user_id && emails.includes(book.user_id)),
             // ORTAK YAZAR BİLGİLERİ EKLENİYOR
             co_author_name: hasAcceptedCoAuthor ? book.co_author.username : null,
             co_author_role: hasAcceptedCoAuthor ? book.co_author.role : null,
-            co_author_is_admin: coAuthorEmail ? emails.includes(coAuthorEmail) : false,
+            co_author_is_admin: Boolean(hasAcceptedCoAuthor && emails.includes(book.co_author_id)),
             totalViews,
             totalVotes,
             totalComments
@@ -150,7 +148,7 @@ export default function KitaplarimSayfasi() {
       .from('follows')
       .delete()
       .eq('book_id', bookId)
-      .eq('user_email', user.email);
+      .eq('user_id', user.id);
 
     if (!error) {
       setLibraryBooks(prev => prev.filter(b => b.id !== bookId));

@@ -27,7 +27,7 @@ function ProfileUsername({ profile, fallback, ...usernameProps }) {
   );
 }
 
-export default function QuoteModal({ quote, user, isAdmin = false, ownerIsAdmin = false, adminEmails = [], onClose, onUpdated, onDeleted }) {
+export default function QuoteModal({ quote, user, isAdmin = false, ownerIsAdmin = false, adminIds = [], onClose, onUpdated, onDeleted }) {
   const { isHidden, hiddenKind, isBlocked, blockUser } = useBlocks();
   const [pinning, setPinning] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -41,7 +41,7 @@ export default function QuoteModal({ quote, user, isAdmin = false, ownerIsAdmin 
   const [replyToUsername, setReplyToUsername] = useState('');
   const [sendingComment, setSendingComment] = useState(false);
   const isOwner = Boolean(user?.id && user.id === quote.user_id);
-  const bookAuthorIsAdmin = Boolean(quote.bookAuthor?.email && adminEmails.some((email) => email.toLowerCase() === quote.bookAuthor.email.toLowerCase()));
+  const bookAuthorIsAdmin = Boolean(quote.bookAuthor?.id && adminIds.includes(quote.bookAuthor.id));
 
   const loadCommentLikes = useCallback(async (commentRows) => {
     const commentIds = (commentRows || []).map((comment) => Number(comment.id)).filter(Boolean);
@@ -88,7 +88,7 @@ export default function QuoteModal({ quote, user, isAdmin = false, ownerIsAdmin 
       const rows = commentsResult.data || [];
       const profileIds = [...new Set(rows.map((comment) => comment.user_id).filter(Boolean))];
       const { data: profiles } = profileIds.length
-        ? await supabase.from('profiles').select('id, username, avatar_url, email, role').in('id', profileIds)
+        ? await supabase.from('profiles').select('id, username, avatar_url, role').in('id', profileIds)
         : { data: [] };
       const profileMap = new Map((profiles || []).map((profile) => [profile.id, profile]));
       const enrichedComments = rows.map((comment) => ({ ...comment, profile: profileMap.get(comment.user_id) || null }));
@@ -129,7 +129,7 @@ export default function QuoteModal({ quote, user, isAdmin = false, ownerIsAdmin 
     if (error) {
       toast.error(friendlyModerationError(error, 'Yorum gönderilemedi.'));
     } else {
-      const { data: profile } = await supabase.from('profiles').select('id, username, avatar_url, email, role').eq('id', user.id).maybeSingle();
+      const { data: profile } = await supabase.from('profiles').select('id, username, avatar_url, role').eq('id', user.id).maybeSingle();
       setComments((current) => [...current, { ...data, profile: profile || null }]);
       setCommentLikes((current) => ({ ...current, [String(data.id)]: { count: 0, liked: false } }));
       setCommentText('');
@@ -269,7 +269,7 @@ export default function QuoteModal({ quote, user, isAdmin = false, ownerIsAdmin 
   }
 
   function CommentItemBody({ comment, isReply = false }) {
-    const commentIsAdmin = Boolean(comment.profile?.email && adminEmails.some((email) => email.toLowerCase() === comment.profile.email.toLowerCase()));
+    const commentIsAdmin = Boolean(comment.profile?.id && adminIds.includes(comment.profile.id));
     const canDeleteComment = isAdmin || isOwner || user?.id === comment.user_id;
     const displayUsername = comment.profile?.username || 'kullanici';
     const profileLink = user?.id === comment.user_id ? '/profil' : `/yazar/${encodeURIComponent(displayUsername)}`;

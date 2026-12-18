@@ -290,25 +290,8 @@ function findBannedWords(text) {
       // Taslaklar kimseye duyurulmaz. Takipçilere bildirim yalnızca bölüm
       // gerçekten yayına alındığında gönderilir.
       if (!isDraft) {
-        const { data: followers } = await supabase
-          .from('follows')
-          .select('user_email')
-          .eq('book_id', id);
-
-        if (followers && followers.length > 0) {
-          const notifications = followers.map(f => ({
-            recipient_email: f.user_email,
-            actor_username: book.username,
-            type: 'new_chapter',
-            book_title: book.title,
-            book_id: parseInt(id),
-            chapter_id: newChapter.id,
-            is_read: false,
-            created_at: new Date()
-          }));
-
-          await supabase.from('notifications').insert(notifications);
-        }
+        // Takipçilerin email'leri istemciye gelmez; bildirimi veritabanı gönderir.
+        await supabase.rpc('notify_new_chapter', { p_chapter_id: Number(newChapter.id) });
       }
 
       toast.success(isDraft ? 'Bölüm taslaklara kaydedildi! 🔒' : 'Bölüm başarıyla yayınlandı!');

@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
 import BookCoverImage from '@/components/BookCoverImage';
+import { EVENT_COLS } from '@/lib/columns';
 
 export default function EtkinliklerSayfasi() {
   const router = useRouter();
@@ -27,10 +28,10 @@ export default function EtkinliklerSayfasi() {
     const { data, error } = await supabase
       .from('events')
       .select(`
-        *,
+        ${EVENT_COLS},
         event_participants:event_participants!event_participants_event_id_fkey(
           id,
-          user_email,
+          user_id,
           username,
           book_id,
           chapter_id,
@@ -87,7 +88,7 @@ export default function EtkinliklerSayfasi() {
     }
 
     // Kullanıcı zaten katılmış mı?
-    const alreadyParticipated = event.event_participants.some(p => p.user_email === user.email);
+    const alreadyParticipated = event.event_participants.some(p => p.user_id === user.id);
     if (alreadyParticipated) {
       toast.error('Bu etkinliğe zaten katıldın!');
       return;
@@ -122,7 +123,7 @@ export default function EtkinliklerSayfasi() {
           is_draft
         )
       `)
-      .eq('user_email', user.email)
+      .eq('user_id', user.id)
       .eq('is_draft', false);
 
     if (!books || books.length === 0) {
@@ -177,6 +178,7 @@ export default function EtkinliklerSayfasi() {
       .insert([{
         event_id: selectedEvent.id,
         user_email: user.email,
+        user_id: user.id,
         username: username,
         book_id: selectedBook.id,
         chapter_id: selectedChapter.id,
@@ -207,7 +209,7 @@ export default function EtkinliklerSayfasi() {
       .from('event_participants')
       .delete()
       .eq('event_id', eventId)
-      .eq('user_email', user.email);
+      .eq('user_id', user.id);
 
     if (!error) {
       toast.success('Etkinlikten çekildin');
@@ -291,7 +293,7 @@ export default function EtkinliklerSayfasi() {
         ) : (
           <div className="grid md:grid-cols-2 gap-8">
             {displayEvents.map(event => {
-              const isUserParticipated = user && event.event_participants.some(p => p.user_email === user.email);
+              const isUserParticipated = user && event.event_participants.some(p => p.user_id === user.id);
               const isFull = event.event_participants.length >= event.max_participants;
               const hasChampion = event.event_participants.some(p => p.is_champion);
               const dateEnded = new Date(event.end_date) < new Date(); // Sadece tarih kontrolü

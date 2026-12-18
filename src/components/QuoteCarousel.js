@@ -13,7 +13,7 @@ function Link(props) {
   return <NextLink prefetch={false} {...props} />;
 }
 
-export default function QuoteCarousel({ user, adminEmails = [] }) {
+export default function QuoteCarousel({ user, adminIds = [] }) {
   const { isHidden } = useBlocks();
   const [allQuotes, setQuotes] = useState([]);
   // Engellenen / içeriği gizlenen kullanıcıların alıntıları gösterilmez
@@ -35,7 +35,7 @@ export default function QuoteCarousel({ user, adminEmails = [] }) {
       const userIds = [...new Set(visibleQuotes.flatMap((quote) => [quote.user_id, quote.books?.user_id]).filter(Boolean))];
       const { data: profiles } = await supabase
         .from('profiles')
-        .select('id, username, avatar_url, email, role')
+        .select('id, username, avatar_url, role')
         .in('id', userIds);
       const profileMap = new Map((profiles || []).map((profile) => [profile.id, profile]));
       setQuotes(visibleQuotes.map((quote) => ({
@@ -68,9 +68,9 @@ export default function QuoteCarousel({ user, adminEmails = [] }) {
         <QuoteModal
           quote={selectedQuote}
           user={user}
-          isAdmin={Boolean(user?.email && adminEmails.some((email) => email.toLowerCase() === user.email.toLowerCase()))}
-          ownerIsAdmin={Boolean(selectedQuote.profile?.email && adminEmails.some((email) => email.toLowerCase() === selectedQuote.profile.email.toLowerCase()))}
-          adminEmails={adminEmails}
+          isAdmin={Boolean(user?.id && adminIds.includes(user.id))}
+          ownerIsAdmin={Boolean(selectedQuote.profile?.id && adminIds.includes(selectedQuote.profile.id))}
+          adminIds={adminIds}
           onClose={() => setSelectedQuote(null)}
           onUpdated={(quoteId, changes) => {
             setQuotes((current) => current
@@ -93,7 +93,7 @@ export default function QuoteCarousel({ user, adminEmails = [] }) {
               key={group[0].id}
               className="flex w-[calc(100%-2.5rem)] shrink-0 snap-start flex-col gap-3 md:w-[calc(50%-0.625rem)]"
             >
-              {group.map((quote) => <QuoteCard key={quote.id} quote={quote} onClick={setSelectedQuote} adminEmails={adminEmails} />)}
+              {group.map((quote) => <QuoteCard key={quote.id} quote={quote} onClick={setSelectedQuote} adminIds={adminIds} />)}
             </div>
           ))}
         </div>

@@ -9,6 +9,7 @@ import { fetchCommentBadgeCounts } from '@/lib/badges';
 import CommentLikeButton from '@/components/CommentLikeButton';
 import HiddenByBlock from '@/components/HiddenByBlock';
 import { friendlyModerationError, useBlocks } from '@/lib/blocks';
+import { COMMENT_COLS } from '@/lib/columns';
 
 const CHAPTER_COMMENTS_PAGE_SIZE = 10;
 
@@ -69,7 +70,7 @@ export default function YorumAlani({ type, targetId, bookId, paraId = null, para
   const fetchComments = useCallback(async () => {
     let query = supabase
       .from('comments')
-      .select('*, profiles!comments_user_id_fkey(username, avatar_url, role)')
+      .select(`${COMMENT_COLS}, profiles!comments_user_id_fkey(username, avatar_url, role)`)
       .order('created_at', { ascending: true });
 
     if (type !== 'paragraph') {
@@ -126,13 +127,13 @@ export default function YorumAlani({ type, targetId, bookId, paraId = null, para
         if (!u) return;
 
         const [{ data: adminData }, bookResult] = await Promise.all([
-          supabase.from('announcement_admins').select('*').eq('user_email', u.email).maybeSingle(),
+          supabase.rpc('is_current_user_admin'),
           bookId
-            ? supabase.from('books').select('user_email').eq('id', bookId).single()
+            ? supabase.from('books').select('user_id').eq('id', bookId).single()
             : Promise.resolve({ data: null }),
         ]);
-        if (adminData && !cancelled) setIsAdmin(true);
-        if (bookResult.data && bookResult.data.user_email === u.email && !cancelled) setIsOwner(true);
+        if (adminData === true && !cancelled) setIsAdmin(true);
+        if (bookResult.data && bookResult.data.user_id === u.id && !cancelled) setIsOwner(true);
       };
 
       await Promise.all([loadPermissions(), fetchComments()]);
@@ -154,12 +155,12 @@ export default function YorumAlani({ type, targetId, bookId, paraId = null, para
       // Oturum açıldığında admin/owner durumlarını tekrar kontrol et
       (async () => {
         try {
-          const { data: adminData } = await supabase.from('announcement_admins').select('*').eq('user_email', newUser.email).maybeSingle();
-          if (adminData) setIsAdmin(true);
+          const { data: adminData } = await supabase.rpc('is_current_user_admin');
+          if (adminData === true) setIsAdmin(true);
 
           if (bookId) {
-            const { data: book } = await supabase.from('books').select('user_email').eq('id', bookId).single();
-            if (book && book.user_email === newUser.email) setIsOwner(true);
+            const { data: book } = await supabase.from('books').select('user_id').eq('id', bookId).single();
+            if (book && book.user_id === newUser.id) setIsOwner(true);
           }
 
           // Oturum açıldığında yorumları yeniden yükle ki input ve liste güncellensin
@@ -262,7 +263,7 @@ export default function YorumAlani({ type, targetId, bookId, paraId = null, para
     const { data: insertedData, error } = await supabase
       .from('comments')
       .insert([payload])
-      .select('*, profiles!comments_user_id_fkey(username, avatar_url, role)')
+      .select(`${COMMENT_COLS}, profiles!comments_user_id_fkey(username, avatar_url, role)`)
       .single();
 
     if (!error && insertedData) { 
@@ -319,7 +320,7 @@ export default function YorumAlani({ type, targetId, bookId, paraId = null, para
         comment_id: comment.id,
         paragraph_id: comment.paragraph_id,
         parent_id: comment.parent_id,
-        targetComment: targetComment?.user_email
+        targetComment: targetComment?.id
       });
 
       const {

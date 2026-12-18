@@ -7,9 +7,10 @@ import Link from 'next/link';
 import Username from '@/components/Username';
 import Image from 'next/image'; // 👈 BU SATIRI EKLE
 import BookCoverImage from '@/components/BookCoverImage';
+import { getAdminIds } from '@/lib/admins';
 
 const BOOK_SEARCH_PAGE_SIZE = 100;
-const BOOK_SEARCH_SELECT = 'id, title, summary, cover_url, username, user_email, category, chapters!inner(id), profiles:user_id(username, email, role), co_author:profiles!co_author_id(username, email, role), co_author_id, co_author_status';
+const BOOK_SEARCH_SELECT = 'id, title, summary, cover_url, username, user_id, category, chapters!inner(id), profiles:user_id(username, role), co_author:profiles!co_author_id(username, role), co_author_id, co_author_status';
 
 async function fetchMatchingBooks(searchTerm) {
   let from = 0;
@@ -60,18 +61,15 @@ function AramaIcerik() {
         fetchMatchingBooks(searchTerm),
         supabase
           .from('profiles')
-          // 👇 YENİ: Gerçek admin kontrolü için 'email' de eklendi
-          .select('username, full_name, avatar_url, bio, role, email')
+          .select('id, username, full_name, avatar_url, bio, role')
           .or(`username.ilike.%${searchTerm}%,full_name.ilike.%${searchTerm}%`)
           .limit(20),
           
-        supabase
-          .from('announcement_admins')
-          .select('user_email')
+        getAdminIds(),
       ]);
 
-      // ADMİNLERİ LİSTELE
-      const admins = adminsRes.data ? adminsRes.data.map(a => a.user_email) : [];
+      // ADMİNLERİ LİSTELE (kullanıcı id'leri)
+      const admins = adminsRes || [];
 
       // KİTAPLARI İŞLE
       let booksData = booksRes.data || [];
@@ -81,18 +79,16 @@ function AramaIcerik() {
         
         // Verileri formatla (Ortak yazar ve Admin kontrollerini yap)
         booksData = booksData.map(book => {
-          const ownerEmail = book.profiles?.email || book.user_email;
           const hasAcceptedCoAuthor = book.co_author_id && book.co_author_status === 'accepted' && book.co_author;
-          const coAuthorEmail = book.co_author?.email;
 
           return {
             ...book,
             username: book.profiles?.username || book.username,
             author_role: book.profiles?.role,
-            is_admin: admins.includes(ownerEmail),
+            is_admin: Boolean(book.user_id && admins.includes(book.user_id)),
             co_author_name: hasAcceptedCoAuthor ? book.co_author.username : null,
             co_author_role: hasAcceptedCoAuthor ? book.co_author.role : null,
-            co_author_is_admin: coAuthorEmail ? admins.includes(coAuthorEmail) : false
+            co_author_is_admin: Boolean(hasAcceptedCoAuthor && admins.includes(book.co_author_id))
           };
         });
       }
@@ -100,7 +96,7 @@ function AramaIcerik() {
       // KULLANICILARI İŞLE (Adminleri işaretle)
       const usersData = (usersRes.data || []).map(u => ({
         ...u,
-        is_admin: admins.includes(u.email)
+        is_admin: admins.includes(u.id)
       }));
 
       setResults({

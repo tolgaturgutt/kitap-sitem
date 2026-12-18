@@ -8,6 +8,8 @@ import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import Username from '@/components/Username';
 import BookCoverImage from '@/components/BookCoverImage';
+import { getAdminIds } from '@/lib/admins';
+import { BOOK_COLS } from '@/lib/columns';
 
 function formatNumber(num) {
   if (!num) return 0;
@@ -22,7 +24,7 @@ export default function KutuphanePage() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('kutuphane'); // 'kutuphane' veya 'ozel'
   const [libraryBooks, setLibraryBooks] = useState([]);
-  const [adminEmails, setAdminEmails] = useState([]);
+  const [adminIds, setAdminIds] = useState([]);
 
   useEffect(() => {
     async function fetchData() {
@@ -37,26 +39,24 @@ export default function KutuphanePage() {
 
       // HIZ: Sorgular aynı anda; yorum/beğeni sayıları kitapta hazır tutulan
       // sayaçlardan okunur (eskiden sitedeki TÜM yorumlar indiriliyordu).
-      const [{ data: adminList }, { data: follows }] = await Promise.all([
-        supabase.from('announcement_admins').select('user_email'),
+      const [adminIdList, { data: follows }] = await Promise.all([
+        getAdminIds(),
         supabase
           .from('follows')
           .select(`
-            *, 
+            id, book_id, created_at,
             books!inner(
-              *, 
-              total_comment_count,
-              total_votes,
+              ${BOOK_COLS},
               chapters(id, views),
-              profiles:user_id(username, role, email)
+              profiles:user_id(username, role)
             )
           `)
-          .eq('user_email', currentUser.email)
+          .eq('user_id', currentUser.id)
           .eq('books.is_draft', false)
           .order('created_at', { ascending: false }),
       ]);
-      const emails = adminList?.map(a => a.user_email) || [];
-      setAdminEmails(emails);
+      const emails = adminIdList || [];
+      setAdminIds(emails);
 
       if (follows) {
         const booksWithStats = follows.map(follow => {
@@ -66,7 +66,6 @@ export default function KutuphanePage() {
           // Güncel Profil Verileri (Hibrit Sistem)
           const profile = book.profiles;
           const displayUsername = profile?.username || book.username;
-          const ownerEmail = profile?.email || book.user_email;
 
           const totalViews = book.chapters?.reduce((sum, c) => sum + (c.views || 0), 0) || 0;
           const totalVotes = book.total_votes || 0;
@@ -76,7 +75,7 @@ export default function KutuphanePage() {
             ...book,
             username: displayUsername, // Güncel isim
             role: profile?.role,
-            is_admin: emails.includes(ownerEmail), // Güncel admin kontrolü
+            is_admin: Boolean(book.user_id && emails.includes(book.user_id)), // Güncel admin kontrolü
             totalViews,
             totalVotes,
             totalComments
@@ -99,7 +98,7 @@ export default function KutuphanePage() {
       .from('follows')
       .delete()
       .eq('book_id', bookId)
-      .eq('user_email', user.email);
+      .eq('user_id', user.id);
 
     if (!error) {
       setLibraryBooks(prev => prev.filter(b => b.id !== bookId));

@@ -25,6 +25,8 @@ import {
   sanitizeUsernameInput,
   USERNAME_ERROR_MESSAGE,
 } from '@/lib/username';
+import { getAdminIds } from '@/lib/admins';
+import { BOOK_COLS, PANO_COLS, PROFILE_COLS } from '@/lib/columns';
 
 // --- YARDIMCI: SAYI FORMATLAMA ---
 function formatNumber(num) {
@@ -72,7 +74,7 @@ export default function ProfilSayfasi() {
   const [isBannerSaving, setIsBannerSaving] = useState(false);
   const [loadedBannerUrl, setLoadedBannerUrl] = useState('');
   const [isAdmin, setIsAdmin] = useState(false);
-  const [adminEmails, setAdminEmails] = useState([]);
+  const [adminIds, setAdminIds] = useState([]);
 
   // Listeler (Artık detaylı veriyi direkt çekiyoruz)
   const [followersWithProfiles, setFollowersWithProfiles] = useState([]);
@@ -87,7 +89,7 @@ export default function ProfilSayfasi() {
       setUser(activeUser);
 
       const [
-        { data: admins },
+        admins,
         { data: profile },
         { data: written },
         badgeCounts,
@@ -96,12 +98,12 @@ export default function ProfilSayfasi() {
         { data: followersData },
         { data: panos },
       ] = await Promise.all([
-        supabase.from('announcement_admins').select('user_email'),
-        supabase.from('profiles').select('*').eq('id', activeUser.id).single(),
+        getAdminIds(),
+        supabase.from('profiles').select(PROFILE_COLS).eq('id', activeUser.id).single(),
         // Sahibi olduğun VEYA onaylanmış ortağı olduğun kitaplar
         supabase
           .from('books')
-          .select('*, total_comment_count, total_votes, chapters(id, views, word_count, is_draft)')
+          .select(`${BOOK_COLS}, chapters(id, views, word_count, is_draft)`)
           .or(`user_id.eq.${activeUser.id},and(co_author_id.eq.${activeUser.id},co_author_status.eq.accepted)`)
           .order('created_at', { ascending: false }),
         fetchProfileBadgeCounts(supabase, activeUser.id),
@@ -113,32 +115,32 @@ export default function ProfilSayfasi() {
             is_champion,
             event:events!event_participants_event_id_fkey(id, title, image_url, end_date)
           `)
-          .eq('user_email', activeUser.email)
+          .eq('user_id', activeUser.id)
           .or('is_champion.eq.true,placement.in.(1,2,3)'),
         supabase
           .from('author_follows')
           .select(`
             followed_id,
-            profiles:followed_id ( username, full_name, avatar_url, email, role )
+            profiles:followed_id ( id, username, full_name, avatar_url, role )
           `)
           .eq('follower_id', activeUser.id),
         supabase
           .from('author_follows')
           .select(`
             follower_id,
-            profiles:follower_id ( username, full_name, avatar_url, email, role )
+            profiles:follower_id ( id, username, full_name, avatar_url, role )
           `)
           .eq('followed_id', activeUser.id),
         supabase
           .from('panolar')
-          .select('*, books(title, cover_url), chapters(id, title)')
-          .eq('user_email', activeUser.email)
+          .select(`${PANO_COLS}, books(title, cover_url), chapters(id, title)`)
+          .eq('user_id', activeUser.id)
           .order('created_at', { ascending: false }),
       ]);
 
-      const adminEmailList = admins?.map(a => a.user_email) || [];
-      setAdminEmails(adminEmailList);
-      if (adminEmailList.includes(activeUser.email)) setIsAdmin(true);
+      const adminEmailList = admins || []; // admin kullanıcı id'leri
+      setAdminIds(adminEmailList);
+      if (adminEmailList.includes(activeUser.id)) setIsAdmin(true);
 
       const currentUsername = activeUser.user_metadata?.username || activeUser.email.split('@')[0];
       setProfileData({
@@ -182,7 +184,7 @@ export default function ProfilSayfasi() {
         full_name: item.profiles?.full_name,
         avatar_url: item.profiles?.avatar_url,
         role: item.profiles?.role,
-        is_admin: adminEmailList.includes(item.profiles?.email)
+        is_admin: adminEmailList.includes(item.profiles?.id)
       })) || [];
 
       const cleanFollowers = followersData?.map(item => ({
@@ -191,7 +193,7 @@ export default function ProfilSayfasi() {
         full_name: item.profiles?.full_name,
         avatar_url: item.profiles?.avatar_url,
         role: item.profiles?.role,
-        is_admin: adminEmailList.includes(item.profiles?.email)
+        is_admin: adminEmailList.includes(item.profiles?.id)
       })) || [];
 
       setFollowingWithProfiles(cleanFollowing);
@@ -230,7 +232,6 @@ export default function ProfilSayfasi() {
 
     const profileUpdate = {
       id: user.id,
-      email: user.email,
       full_name: profileData.full_name,
       username: finalUsername,
       instagram: profileData.instagram,
@@ -416,7 +417,7 @@ export default function ProfilSayfasi() {
         selectedPano={selectedPano}
         onClose={() => setSelectedPano(null)}
         user={user}
-        adminEmails={adminEmails}
+        adminIds={adminIds}
         isAdmin={isAdmin}
         isOwner={true}
         onDelete={(deletedId) => setMyPanos(prev => prev.filter(p => p.id !== deletedId))}
@@ -708,7 +709,7 @@ export default function ProfilSayfasi() {
             <ProfileQuotes
               profile={{ ...profileData, id: user?.id, email: user?.email }}
               user={user}
-              adminEmails={adminEmails}
+              adminIds={adminIds}
             />
           ) : activeTab === 'panolar' ? (
             <div className="space-y-4 md:space-y-6">

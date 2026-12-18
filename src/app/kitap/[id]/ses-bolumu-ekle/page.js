@@ -28,7 +28,7 @@ export default function SesBolumuEkle({ params }) {
       const [{ data: currentBook, error: bookError }, { data: premiumAccess }, { data: words }] = await Promise.all([
         supabase
           .from('books')
-          .select('id, title, cover_url, book_type, user_id, user_email, username, co_author_id, co_author_status')
+          .select('id, title, cover_url, book_type, user_id, username, co_author_id, co_author_status')
           .eq('id', id)
           .single(),
         supabase.rpc('can_use_premium_features'),
@@ -41,13 +41,9 @@ export default function SesBolumuEkle({ params }) {
         return;
       }
 
-      const { data: admin } = await supabase
-        .from('announcement_admins')
-        .select('user_email')
-        .eq('user_email', user.email)
-        .maybeSingle();
+      const { data: adminFlag } = await supabase.rpc('is_current_user_admin');
+      const admin = adminFlag === true;
       const canEdit = currentBook.user_id === user.id
-        || currentBook.user_email === user.email
         || (
           currentBook.co_author_id === user.id
           && currentBook.co_author_status === 'accepted'
@@ -130,25 +126,8 @@ export default function SesBolumuEkle({ params }) {
       if (error) throw error;
 
       if (!isDraft) {
-        const { data: followers } = await supabase
-          .from('follows')
-          .select('user_email')
-          .eq('book_id', id);
-
-        if (followers?.length) {
-          await supabase.from('notifications').insert(
-            followers.map(follower => ({
-              recipient_email: follower.user_email,
-              actor_username: book.username,
-              type: 'new_chapter',
-              book_title: book.title,
-              book_id: Number(id),
-              chapter_id: newChapter.id,
-              is_read: false,
-              created_at: new Date()
-            }))
-          );
-        }
+        // Takipçilerin email'leri istemciye gelmez; bildirimi veritabanı gönderir.
+        await supabase.rpc('notify_new_chapter', { p_chapter_id: Number(newChapter.id) });
       }
 
       toast.success(isDraft ? 'Ses bölümü taslağa kaydedildi.' : 'Ses bölümü yayınlandı.');

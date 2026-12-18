@@ -12,7 +12,7 @@ function Link(props) {
   return <NextLink prefetch={false} {...props} />;
 }
 
-export default function PanoCarousel({ onPanoClick, adminEmails = [] }) {
+export default function PanoCarousel({ onPanoClick, adminIds = [] }) {
   const { isHidden } = useBlocks();
   const [allPanolar, setPanolar] = useState([]);
   // Engellenen / içeriği gizlenen kullanıcıların panoları gösterilmez
@@ -41,7 +41,6 @@ export default function PanoCarousel({ onPanoClick, adminEmails = [] }) {
           created_at,
           is_pinned,
           user_id,
-          user_email,
           username,
           book_id,
           chapter_id,
@@ -71,7 +70,6 @@ export default function PanoCarousel({ onPanoClick, adminEmails = [] }) {
             created_at,
             is_pinned,
             user_id,
-            user_email,
             username,
             book_id,
             chapter_id,
@@ -117,20 +115,20 @@ export default function PanoCarousel({ onPanoClick, adminEmails = [] }) {
         // Hamallık bitti! Tek tek sormak yerine, e-postaları toplayıp toplu soruyoruz.
         
         // 1. Panolardaki tüm e-postaları al (Tekrar edenleri temizle)
-        const userEmails = [...new Set(rawPanolar.map(p => p.user_email))];
+        const userIds = [...new Set(rawPanolar.map(p => p.user_id).filter(Boolean))];
 
         // 2. Bu e-postalara ait profilleri TEK SEFERDE çek
         const { data: profiles } = await supabase
           .from('profiles')
-          .select('email, username, avatar_url,role')
-          .in('email', userEmails);
+          .select('id, username, avatar_url,role')
+          .in('id', userIds);
 
         // 3. Profilleri panolarla eşleştir (Hafızada birleştirme)
         const profilesByEmail = new Map(
-          (profiles || []).map(profile => [profile.email, profile])
+          (profiles || []).map(profile => [profile.id, profile])
         );
         const panoWithProfiles = rawPanolar.map(pano => {
-          const profile = profilesByEmail.get(pano.user_email);
+          const profile = profilesByEmail.get(pano.user_id);
           return {
             ...pano,
             profiles: profile // Eşleşen profili buraya gömüyoruz
@@ -199,7 +197,7 @@ export default function PanoCarousel({ onPanoClick, adminEmails = [] }) {
         >
           {panolar.map((pano) => {
             const isViewed = viewedPanos.has(pano.id);
-            const isAdmin = adminEmails.includes(pano.user_email);
+            const isAdmin = adminIds.includes(pano.user_id);
             
             return (
               <button
@@ -248,7 +246,7 @@ export default function PanoCarousel({ onPanoClick, adminEmails = [] }) {
                             ? 'bg-yellow-50 dark:bg-yellow-900/20 text-yellow-600' 
                             : 'bg-gradient-to-br from-blue-100 to-blue-200 dark:from-blue-900 dark:to-blue-800 text-blue-600 dark:text-blue-300'
                         }`}>
-                          {(pano.profiles?.username || pano.user_email)[0].toUpperCase()}
+                          {(pano.profiles?.username || pano.username || '?')[0].toUpperCase()}
                         </div>
                       )}
                     </div>
@@ -256,7 +254,7 @@ export default function PanoCarousel({ onPanoClick, adminEmails = [] }) {
 
                   <div className="max-w-[100px] flex justify-center">
                     <Username 
-                      username={pano.profiles?.username || pano.user_email.split('@')[0]}
+                      username={pano.profiles?.username || pano.username || 'okur'}
                       isAdmin={isAdmin}
                       isPremium={pano.profiles?.role === 'premium'}
                       className="text-[10px] font-bold text-center truncate dark:text-white"

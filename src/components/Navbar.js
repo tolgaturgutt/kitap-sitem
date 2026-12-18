@@ -9,7 +9,7 @@ import { useTheme } from 'next-themes';
 import Username from '@/components/Username';
 import Image from 'next/image';
 import BookCoverImage from '@/components/BookCoverImage';
-import { getAdminEmails } from '@/lib/admins';
+import { getAdminIds } from '@/lib/admins';
 import NavIcon from '@/components/NavIcon';
 
 function Link(props) {
@@ -84,7 +84,7 @@ export default function Navbar({ showLogoOnDesktop = true }) {
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const profileMenuRef = useRef(null);
   const [showMobileSearch, setShowMobileSearch] = useState(false);
-  const [adminEmails, setAdminEmails] = useState([]);
+  const [adminIds, setAdminIds] = useState([]);
   const [notifTab, setNotifTab] = useState('activity');
   const [showCreateMenu, setShowCreateMenu] = useState(false);
   const createMenuRef = useRef(null);
@@ -96,7 +96,7 @@ export default function Navbar({ showLogoOnDesktop = true }) {
     const loadSession = async () => {
       // YENİ: Admin listesini çek (Giriş yapmasa bile herkes adminleri doğru görsün)
       const fetchAdmins = async () => {
-        setAdminEmails(await getAdminEmails());
+        setAdminIds(await getAdminIds());
       };
       fetchAdmins();
 
@@ -172,14 +172,14 @@ export default function Navbar({ showLogoOnDesktop = true }) {
         const [{ data: bookResults }, { data: userResults }] = await Promise.all([
           supabase
             .from('books')
-            .select('id, title, cover_url, username, user_email, co_author_id, co_author_status, chapters!inner(id), profiles:user_id(username, email, role), co_author:profiles!co_author_id(username, email, role)')
+            .select('id, title, cover_url, username, user_id, co_author_id, co_author_status, chapters!inner(id), profiles:user_id(username, role), co_author:profiles!co_author_id(username, role)')
             .ilike('title', `%${searchTerm}%`)
             .eq('is_draft', false)
             .eq('chapters.is_draft', false)
             .limit(5),
           supabase
             .from('profiles')
-            .select('id, username, full_name, avatar_url, email, role')
+            .select('id, username, full_name, avatar_url, role')
             .or(`username.ilike.%${searchTerm}%,full_name.ilike.%${searchTerm}%`)
             .limit(5),
         ]);
@@ -191,18 +191,16 @@ export default function Navbar({ showLogoOnDesktop = true }) {
           
           // VERİYİ İŞLE (Adminleri ve Ortak Yazarları formatla)
           b = b.map(book => {
-            const ownerEmail = book.profiles?.email || book.user_email;
             const hasAcceptedCoAuthor = book.co_author_id && book.co_author_status === 'accepted' && book.co_author;
-            const coAuthorEmail = book.co_author?.email;
 
             return {
               ...book,
               username: book.profiles?.username || book.username,
               author_role: book.profiles?.role,
-              is_admin: adminEmails.includes(ownerEmail), // Gerçek admin kontrolü
+              is_admin: Boolean(book.user_id && adminIds.includes(book.user_id)), // Gerçek admin kontrolü
               co_author_name: hasAcceptedCoAuthor ? book.co_author.username : null,
               co_author_role: hasAcceptedCoAuthor ? book.co_author.role : null,
-              co_author_is_admin: coAuthorEmail ? adminEmails.includes(coAuthorEmail) : false
+              co_author_is_admin: Boolean(hasAcceptedCoAuthor && adminIds.includes(book.co_author_id))
             };
           });
         }
@@ -210,7 +208,7 @@ export default function Navbar({ showLogoOnDesktop = true }) {
         // Kullanıcılara da gerçek admin kontrolü yap
         const mappedUsers = userResults?.map(user => ({
           ...user,
-          is_admin: adminEmails.includes(user.email)
+          is_admin: adminIds.includes(user.id)
         })) || [];
 
         if (cancelled) return;
@@ -223,7 +221,7 @@ export default function Navbar({ showLogoOnDesktop = true }) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query, adminEmails]);
+  }, [query, adminIds]);
   async function handleLogout() {
     await supabase.auth.signOut();
     setUser(null);

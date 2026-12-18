@@ -1,13 +1,13 @@
 // Ana sayfanın herkese açık verileri.
 // Hem sunucuda (hızlı ilk açılış, önbellekli) hem tarayıcıda (yedek) aynı kodla çekilir.
-import { BOOK_LIST_STATS_SELECT, normalizeBookStat } from '@/lib/bookStats';
+import { BOOK_LIST_STATS_SELECT, fetchAdminIds, normalizeBookStat } from '@/lib/bookStats';
 
 const RECENT_CHAPTERS_SELECT =
-  'id, title, created_at, published_at, book_id, is_draft, books!inner(title, cover_url, username, is_draft, user_email, user_id, co_author_id, co_author_status, profiles:user_id(username, avatar_url, email,role), co_author:profiles!co_author_id(username, email, role))';
+  'id, title, created_at, published_at, book_id, is_draft, books!inner(title, cover_url, username, is_draft, user_id, co_author_id, co_author_status, profiles:user_id(username, avatar_url, role), co_author:profiles!co_author_id(username, role))';
 
 export async function fetchHomePublicData(client) {
   const [
-    { data: adminRows },
+    adminIds,
     { data: categoriesData, error: categoriesError },
     { data: recentChaps, error: recentChaptersError },
     { data: editorsData, error: editorsError },
@@ -15,7 +15,7 @@ export async function fetchHomePublicData(client) {
     { data: featuredData, error: featuredError },
     { data: homeFeaturedData, error: homeFeaturedError },
   ] = await Promise.all([
-    client.from('announcement_admins').select('user_email'),
+    fetchAdminIds(client),
     client
       .from('categories')
       .select('id,name,slug,image_url,priority')
@@ -47,7 +47,7 @@ export async function fetchHomePublicData(client) {
       .limit(15),
     client
       .from('books')
-      .select('id, title, cover_url, summary, category, username, user_email, profiles:user_id(username, email, role)')
+      .select('id, title, cover_url, summary, category, username, user_id, profiles:user_id(username, role)')
       .eq('is_home_featured', true)
       .eq('is_draft', false)
       .maybeSingle(),
@@ -57,7 +57,6 @@ export async function fetchHomePublicData(client) {
     categoriesError || recentChaptersError || editorsError || topReadError || featuredError;
   if (requestError) throw requestError;
 
-  const emails = (adminRows || []).map((row) => row.user_email);
   const categories = categoriesData || [];
   const topCategoryNames = categories.slice(0, 5).map((category) => category.name);
 
@@ -72,17 +71,15 @@ export async function fetchHomePublicData(client) {
   const booksByCategory = Object.fromEntries(topCategoryNames.map((category) => [category, []]));
   (categoryData || []).forEach((book) => {
     if (booksByCategory[book.category]) {
-      booksByCategory[book.category].push(normalizeBookStat(book, emails));
+      booksByCategory[book.category].push(normalizeBookStat(book, adminIds));
     }
   });
 
   const latestChapters = (recentChaps || []).map((chapter) => {
-    const bookOwnerEmail = chapter.books?.profiles?.email || chapter.books?.user_email;
     const hasAcceptedCoAuthor =
       chapter.books?.co_author_id &&
       chapter.books?.co_author_status === 'accepted' &&
       chapter.books?.co_author;
-    const coAuthorEmail = chapter.books?.co_author?.email;
 
     return {
       ...chapter,
@@ -92,25 +89,25 @@ export async function fetchHomePublicData(client) {
         role: chapter.books?.profiles?.role,
         co_author_name: hasAcceptedCoAuthor ? chapter.books.co_author.username : null,
         co_author_role: hasAcceptedCoAuthor ? chapter.books.co_author.role : null,
-        co_author_is_admin: Boolean(coAuthorEmail && emails.includes(coAuthorEmail)),
+        co_author_is_admin: Boolean(hasAcceptedCoAuthor && adminIds.includes(chapter.books.co_author_id)),
       },
-      is_admin: emails.includes(bookOwnerEmail),
+      is_admin: Boolean(chapter.books?.user_id && adminIds.includes(chapter.books.user_id)),
     };
   });
 
   return {
-    adminEmails: emails,
+    adminIds,
     categories,
-    editorsChoiceBooks: (editorsData || []).map((book) => normalizeBookStat(book, emails)),
-    topReadBooks: (topReadData || []).map((book) => normalizeBookStat(book, emails)),
-    featuredBooks: (featuredData || []).map((book) => normalizeBookStat(book, emails)),
+    editorsChoiceBooks: (editorsData || []).map((book) => normalizeBookStat(book, adminIds)),
+    topReadBooks: (topReadData || []).map((book) => normalizeBookStat(book, adminIds)),
+    featuredBooks: (featuredData || []).map((book) => normalizeBookStat(book, adminIds)),
     homeFeaturedBook:
       !homeFeaturedError && homeFeaturedData
         ? {
             ...homeFeaturedData,
             username: homeFeaturedData.profiles?.username || homeFeaturedData.username,
             role: homeFeaturedData.profiles?.role,
-            is_admin: emails.includes(homeFeaturedData.profiles?.email || homeFeaturedData.user_email),
+            is_admin: Boolean(homeFeaturedData.user_id && adminIds.includes(homeFeaturedData.user_id)),
           }
         : null,
     latestChapters,

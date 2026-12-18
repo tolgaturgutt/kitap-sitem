@@ -233,7 +233,7 @@ export default function BolumDuzenle({ params }) {
 
        const { data: chapter, error } = await supabase
           .from('chapters')
-          .select('*, books(user_id, user_email, co_author_id, co_author_status)') // Ortak yazar verilerini ekledik
+          .select('*, books(user_id, co_author_id, co_author_status)') // Ortak yazar verilerini ekledik
           .eq('id', ids.bolumId)
           .single();
 
@@ -243,11 +243,11 @@ export default function BolumDuzenle({ params }) {
         }
 
         let isAdmin = false;
-        const { data: adminData } = await supabase.from('announcement_admins').select('*').eq('user_email', user.email).maybeSingle();
-        if (adminData) isAdmin = true;
+        const { data: adminData } = await supabase.rpc('is_current_user_admin');
+        if (adminData === true) isAdmin = true;
 
         // --- YETKİ KONTROLÜNÜ GENİŞLETİYORUZ ---
-        const isOwner = chapter.books.user_id === user.id || chapter.books.user_email === user.email;
+        const isOwner = chapter.books.user_id === user.id;
         const isCoAuthor = chapter.books.co_author_id === user.id && chapter.books.co_author_status === 'accepted';
 
         if (!isOwner && !isCoAuthor && !isAdmin) {

@@ -4,7 +4,8 @@ import { use, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useRouter } from 'next/navigation';
 import PanoModal from '@/components/PanoModal';
-import { getAdminEmails } from '@/lib/admins';
+import { getAdminIds } from '@/lib/admins';
+import { PANO_COLS } from '@/lib/columns';
 export const dynamic = 'force-dynamic';
 
 export default function PanoPage({ params }) {
@@ -14,7 +15,7 @@ export default function PanoPage({ params }) {
   
   const [pano, setPano] = useState(null);
   const [user, setUser] = useState(null);
-  const [adminEmails, setAdminEmails] = useState([]);
+  const [adminIds, setAdminIds] = useState([]);
   const router = useRouter();
 
   useEffect(() => {
@@ -22,11 +23,11 @@ export default function PanoPage({ params }) {
     const [{ data: { session } }, admins, { data: panoData }] =
         await Promise.all([
           supabase.auth.getSession(),
-          getAdminEmails(),
+          getAdminIds(),
           supabase
             .from('panolar')
             .select(`
-              *,
+              ${PANO_COLS},
               books (
                 id,
                 title,
@@ -38,9 +39,9 @@ export default function PanoPage({ params }) {
                 is_draft
               ),
               profiles:user_id (
+                id,
                 username,
                 avatar_url,
-                email,
                 role
               )
             `)
@@ -49,13 +50,12 @@ export default function PanoPage({ params }) {
         ]);
 
       if (session?.user) setUser(session.user);
-      setAdminEmails(admins);
+      setAdminIds(admins);
 
       const activeUser = session?.user;
       const canSeeDraft = activeUser && (
         activeUser.id === panoData?.user_id ||
-        activeUser.email === panoData?.user_email ||
-        admins.includes(activeUser.email)
+        admins.includes(activeUser.id)
       );
       const referencesDraft = panoData && (
         (panoData.book_id && (!panoData.books || panoData.books.is_draft)) ||
@@ -84,15 +84,15 @@ export default function PanoPage({ params }) {
     );
   }
 
-  const isAdmin = user && adminEmails.includes(user.email);
-  const isOwner = user && (user.id === pano.user_id || user.email === pano.user_email);
+  const isAdmin = user && adminIds.includes(user.id);
+  const isOwner = user && user.id === pano.user_id;
 
   return (
     <PanoModal
       selectedPano={pano}
       onClose={handleClose}
       user={user}
-      adminEmails={adminEmails}
+      adminIds={adminIds}
       isAdmin={isAdmin}
       isOwner={isOwner}
       onDelete={() => router.push('/')}

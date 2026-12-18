@@ -215,15 +215,11 @@ export default function BolumDetay({ id, bolumId, initialData = null }) {
         setUser(currentUser);
 
         if (needsPermission) {
-          const isAuthor = currentUser && book?.user_email === currentUser.email;
+          const isAuthor = currentUser && book?.user_id === currentUser.id;
           let isUserAdmin = false;
           if (currentUser && !isAuthor) {
-            const { data: adminCheck } = await supabase
-              .from('announcement_admins')
-              .select('user_email')
-              .eq('user_email', currentUser.email)
-              .maybeSingle();
-            isUserAdmin = !!adminCheck;
+            const { data: adminCheck } = await supabase.rpc('is_current_user_admin');
+            isUserAdmin = adminCheck === true;
           }
           if (!isAuthor && !isUserAdmin) {
             window.location.href = '/';
@@ -259,9 +255,9 @@ export default function BolumDetay({ id, bolumId, initialData = null }) {
 
           const votePromise = supabase
             .from('chapter_votes')
-            .select('*')
+            .select('id')
             .eq('chapter_id', bolumId)
-            .eq('user_email', currentUser.email)
+            .eq('user_id', currentUser.id)
             .maybeSingle();
 
           const [{ data: vote }] = await Promise.all([votePromise, ...tasks]);
@@ -525,7 +521,7 @@ export default function BolumDetay({ id, bolumId, initialData = null }) {
         .from('chapter_votes')
         .delete()
         .eq('chapter_id', bolumId)
-        .eq('user_email', user.email);
+        .eq('user_id', user.id);
 
       if (!error) {
         setLikes(prev => prev - 1);
@@ -536,7 +532,8 @@ export default function BolumDetay({ id, bolumId, initialData = null }) {
         .from('chapter_votes')
         .insert({
           chapter_id: bolumId,
-          user_email: user.email
+          user_email: user.email,
+          user_id: user.id
         });
 
       if (!error) {
@@ -595,7 +592,7 @@ export default function BolumDetay({ id, bolumId, initialData = null }) {
     );
   }
 
-  const isAuthor = user && data.book?.user_email === user.email;
+  const isAuthor = user && data.book?.user_id === user.id;
   const visibleChapters = (isAuthor || isAdmin) 
     ? data.allChapters 
     : data.allChapters.filter(c => !c.is_draft);
@@ -609,7 +606,7 @@ export default function BolumDetay({ id, bolumId, initialData = null }) {
     ? data.chapter.paragraph_keys
     : [];
 
-  const authorLink = user && authorProfile?.email === user.email
+  const authorLink = user && authorProfile?.id && authorProfile.id === user.id
     ? '/profil'
     : `/yazar/${authorProfile?.username || data.book?.username}`;
   const isAudiobook = data.book?.book_type === 'audio';

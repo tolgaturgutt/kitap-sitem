@@ -1,3 +1,5 @@
+import { fetchAdminIds } from './bookStats';
+
 // Liderlik tablosu hesaplaması. Çok sayıda okuma kaydını taradığı için
 // sunucuda yapılır ve birkaç dakika önbellekte tutulur; tarayıcıya sadece
 // küçük sonuç listesi gider.
@@ -9,7 +11,7 @@ async function fetchChapterViewsSince(client, startDate) {
   for (let from = 0; ; from += CHAPTER_VIEWS_PAGE_SIZE) {
     const { data, error } = await client
       .from('chapter_views')
-      .select('chapter_id, created_at, chapters!inner (book_id, is_draft, books!inner (id, title, cover_url, view_count, user_id, username, is_draft, profiles:user_id (username, email, role)))')
+      .select('chapter_id, created_at, chapters!inner (book_id, is_draft, books!inner (id, title, cover_url, view_count, user_id, username, is_draft, profiles:user_id (username, role)))')
       .gte('created_at', startDate.toISOString())
       .order('created_at', { ascending: true })
       .range(from, from + CHAPTER_VIEWS_PAGE_SIZE - 1);
@@ -45,7 +47,8 @@ function rankBooksByViews(views, metricName) {
 
 export async function computeLeaderboard(client) {
   const result = {
-    adminEmails: [],
+    adminIds: [],
+    adminUsernames: [],
     topWriters: [],
     topCommenters: [],
     weeklyTopBooks: [],
@@ -53,9 +56,12 @@ export async function computeLeaderboard(client) {
     allTimeTopBooks: [],
     lastWeekChampions: { writer: null, commenter: null, book: null },
   };
-        const { data: adminRows } = await client.from('announcement_admins').select('user_email');
-        const admins = (adminRows || []).map((row) => row.user_email);
-        result.adminEmails = admins;
+        result.adminIds = await fetchAdminIds(client);
+        // Yazar/yorumcu listeleri kullanıcı adıyla gelir; admin rozeti için adlar.
+        if (result.adminIds.length) {
+          const { data: adminProfiles } = await client.from('profiles').select('username').in('id', result.adminIds);
+          result.adminUsernames = (adminProfiles || []).map((row) => `${row.username || ''}`.toLowerCase()).filter(Boolean);
+        }
 
         // Hafta/ay sınırları Türkiye saatine göre (UTC+3) hesaplanır; böylece
         // sunucu hangi saat diliminde çalışırsa çalışsın sonuç aynı olur.
@@ -102,7 +108,7 @@ export async function computeLeaderboard(client) {
 
         const { data: allBooksRaw, error: allBooksError } = await client
           .from('books')
-          .select('id, title, cover_url, created_at, is_completed, user_id, username, is_draft, chapters (views, is_draft), profiles:user_id (username, email, role)')
+          .select('id, title, cover_url, created_at, is_completed, user_id, username, is_draft, chapters (views, is_draft), profiles:user_id (username, role)')
           .eq('is_draft', false);
         if (allBooksError) throw allBooksError;
 
@@ -187,7 +193,6 @@ export async function computeLeaderboard(client) {
         result.topWriters = ((writersResult.data || []).map(writer => ({
           userId: writer.username,
           username: writer.username,
-          email: writer.email,
           avatar: writer.avatar_url,
           role: writer.role,
           totalWords: writer.total_words,
@@ -195,7 +200,6 @@ export async function computeLeaderboard(client) {
         result.topCommenters = ((commentersResult.data || []).map(user => ({
           userId: user.username,
           username: user.username,
-          email: user.email,
           avatar: user.avatar_url,
           role: user.role,
           count: user.comment_count,
@@ -207,14 +211,12 @@ export async function computeLeaderboard(client) {
         result.lastWeekChampions = ({
           writer: championWriter ? {
             username: championWriter.username,
-            email: championWriter.email,
             avatar: championWriter.avatar_url,
             role: championWriter.role,
             totalWords: championWriter.total_words,
           } : null,
           commenter: championCommenter ? {
             username: championCommenter.username,
-            email: championCommenter.email,
             avatar: championCommenter.avatar_url,
             role: championCommenter.role,
             count: championCommenter.count,

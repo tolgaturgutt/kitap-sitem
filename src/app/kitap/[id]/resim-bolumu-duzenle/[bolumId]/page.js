@@ -33,7 +33,7 @@ export default function ResimBolumuDuzenle({ params }) {
       const [{ data: chapter, error }] = await Promise.all([
         supabase
           .from('chapters')
-          .select('id, title, content, paragraph_keys, books(id, title, cover_url, book_type, user_id, user_email, co_author_id, co_author_status)')
+          .select('id, title, content, paragraph_keys, books(id, title, cover_url, book_type, user_id, co_author_id, co_author_status)')
           .eq('id', bolumId)
           .eq('book_id', id)
           .single(),
@@ -50,13 +50,9 @@ export default function ResimBolumuDuzenle({ params }) {
         return;
       }
 
-      const { data: admin } = await supabase
-        .from('announcement_admins')
-        .select('user_email')
-        .eq('user_email', user.email)
-        .maybeSingle();
+      const { data: adminFlag } = await supabase.rpc('is_current_user_admin');
+      const admin = adminFlag === true;
       const canEdit = chapter.books.user_id === user.id
-        || chapter.books.user_email === user.email
         || (
           chapter.books.co_author_id === user.id
           && chapter.books.co_author_status === 'accepted'

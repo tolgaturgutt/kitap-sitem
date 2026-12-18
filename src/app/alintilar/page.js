@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import QuoteCard from '@/components/QuoteCard';
 import QuoteModal from '@/components/QuoteModal';
-import { getAdminEmails } from '@/lib/admins';
+import { getAdminIds } from '@/lib/admins';
 import { fetchBookQuotes } from '@/lib/quotes';
 import { useBlocks } from '@/lib/blocks';
 
@@ -12,7 +12,7 @@ export default function AlintilarPage() {
   const { isHidden } = useBlocks();
   const [user, setUser] = useState(null);
   const [quotes, setQuotes] = useState([]);
-  const [adminEmails, setAdminEmails] = useState([]);
+  const [adminIds, setAdminIds] = useState([]);
   const [selectedQuote, setSelectedQuote] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -20,11 +20,11 @@ export default function AlintilarPage() {
     async function load() {
       const [{ data: { user: activeUser } }, emails, { data, error }] = await Promise.all([
         supabase.auth.getUser(),
-        getAdminEmails(),
+        getAdminIds(),
         fetchBookQuotes({ since: new Date(Date.now() - (24 * 60 * 60 * 1000)).toISOString() }),
       ]);
       setUser(activeUser || null);
-      setAdminEmails(emails);
+      setAdminIds(emails);
       if (error || !data?.length) {
         setQuotes([]);
         setLoading(false);
@@ -33,7 +33,7 @@ export default function AlintilarPage() {
 
       const visible = data.filter((quote) => quote.books && !quote.books.is_draft);
       const profileIds = [...new Set(visible.flatMap((quote) => [quote.user_id, quote.books?.user_id]).filter(Boolean))];
-      const { data: profiles } = await supabase.from('profiles').select('id, username, avatar_url, email, role').in('id', profileIds);
+      const { data: profiles } = await supabase.from('profiles').select('id, username, avatar_url, role').in('id', profileIds);
       const profilesById = new Map((profiles || []).map((profile) => [profile.id, profile]));
       const enrichedQuotes = visible.map((quote) => ({
         ...quote,
@@ -57,9 +57,9 @@ export default function AlintilarPage() {
         <QuoteModal
           quote={selectedQuote}
           user={user}
-          isAdmin={Boolean(user?.email && adminEmails.some((email) => email.toLowerCase() === user.email.toLowerCase()))}
-          ownerIsAdmin={Boolean(selectedQuote.profile?.email && adminEmails.some((email) => email.toLowerCase() === selectedQuote.profile.email.toLowerCase()))}
-          adminEmails={adminEmails}
+          isAdmin={Boolean(user?.id && adminIds.includes(user.id))}
+          ownerIsAdmin={Boolean(selectedQuote.profile?.id && adminIds.includes(selectedQuote.profile.id))}
+          adminIds={adminIds}
           onClose={() => setSelectedQuote(null)}
           onUpdated={(quoteId, changes) => {
             setQuotes((current) => current
@@ -92,7 +92,7 @@ export default function AlintilarPage() {
           </div>
         ) : quotes.length ? (
           <div className="grid gap-4 md:grid-cols-2">
-            {quotes.filter((quote) => !isHidden(quote.user_id, quote.profile?.username)).map((quote) => <QuoteCard key={quote.id} quote={quote} onClick={setSelectedQuote} adminEmails={adminEmails} />)}
+            {quotes.filter((quote) => !isHidden(quote.user_id, quote.profile?.username)).map((quote) => <QuoteCard key={quote.id} quote={quote} onClick={setSelectedQuote} adminIds={adminIds} />)}
           </div>
         ) : (
           <div className="rounded-3xl border border-dashed p-12 text-center text-gray-500 dark:border-white/10">Son 24 saatte hiç alıntı paylaşılmamış.</div>

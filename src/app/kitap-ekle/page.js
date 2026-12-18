@@ -9,6 +9,7 @@ import Username from '@/components/Username';
 import { usePremiumFeatureAccessState } from '@/hooks/usePremiumFeatureAccess';
 import { usePlusFeatureAccess } from '@/hooks/usePlusFeatureAccess';
 import { normalizeYouTubeUrl } from '@/lib/youtube';
+import { getAdminIds } from '@/lib/admins';
 
 
 export default function KitapEkle() {
@@ -22,7 +23,7 @@ export default function KitapEkle() {
   const { canUsePremiumFeatures, loading: premiumAccessLoading } = usePremiumFeatureAccessState();
   const canUsePlusFeatures = usePlusFeatureAccess();
   const [loading, setLoading] = useState(false);
-  const [adminEmails, setAdminEmails] = useState([]);
+  const [adminIds, setAdminIds] = useState([]);
   const [categories, setCategories] = useState([]);
   const [coAuthorInput, setCoAuthorInput] = useState('');
   const [searchResults, setSearchResults] = useState([]);
@@ -54,18 +55,7 @@ export default function KitapEkle() {
       // (Eğer announcement_admins tablosunda user_id veya username varsa onları çek, 
       // yoksa bile profiles tablosuyla eşleştirip adminlerin profil verilerini al)
       
-      const { data: adminList } = await supabase.from('announcement_admins').select('user_email');
-      const emails = adminList?.map(a => a.user_email) || [];
-      
-      // Adminlerin e-postalarından gidip profillerini (ve username'lerini) bul
-      if (emails.length > 0) {
-        const { data: adminProfiles } = await supabase
-          .from('profiles')
-          .select('username')
-          .in('email', emails);
-          
-        setAdminEmails(adminProfiles?.map(p => p.username) || []); // Artık içinde mail değil, username'ler var!
-      }
+      setAdminIds(await getAdminIds());
       } 
     fetchCategories(); 
   }, []); 
@@ -109,7 +99,7 @@ export default function KitapEkle() {
 
     const { data } = await supabase
       .from('profiles')
-      .select('id, username, avatar_url, email, role')
+      .select('id, username, avatar_url, role')
       .ilike('username', `%${value}%`)
       .limit(5);
 
@@ -204,7 +194,7 @@ export default function KitapEkle() {
           co_author_id: coAuthorId,
           co_author_status: coAuthorStatus
         }
-      ]).select();
+      ]).select('id');
 
       if (error) throw error;
 
@@ -315,7 +305,7 @@ export default function KitapEkle() {
                     <div className="text-sm">
                       <Username 
                         username={userResult.username} 
-                        isAdmin={adminEmails.includes(userResult.username)}
+                        isAdmin={adminIds.includes(userResult.id)}
                         isPremium={userResult.role === 'premium'} 
                       />
                     </div>

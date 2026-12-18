@@ -799,7 +799,7 @@ export default function HomeClient({ initialData = null }) {
   const [continueReading, setContinueReading] = useState([]);
   const [selectedPano, setSelectedPano] = useState(null);
 
-  const adminEmails = useMemo(() => publicData?.adminEmails || [], [publicData]);
+  const adminIds = useMemo(() => publicData?.adminIds || [], [publicData]);
 
   // Sunucu verisi gelmediyse (ör. geçici hata) tarayıcıdan çek.
   useEffect(() => {
@@ -842,7 +842,7 @@ export default function HomeClient({ initialData = null }) {
             cover_url,
             total_comment_count,
             total_votes,
-            profiles:user_id(username, avatar_url, email, role),
+            profiles:user_id(username, avatar_url, role),
             chapters (
               id,
               title,
@@ -885,8 +885,8 @@ export default function HomeClient({ initialData = null }) {
   }, []);
 
   useEffect(() => {
-    setIsAdmin(Boolean(user && adminEmails.includes(user.email)));
-  }, [user, adminEmails]);
+    setIsAdmin(Boolean(user && adminIds.includes(user.id)));
+  }, [user, adminIds]);
 
   const slides = useMemo(() => (publicData ? buildHeroSlides(publicData) : []), [publicData]);
 
@@ -918,7 +918,7 @@ export default function HomeClient({ initialData = null }) {
           selectedPano={selectedPano}
           onClose={() => setSelectedPano(null)}
           user={user}
-          adminEmails={adminEmails}
+          adminIds={adminIds}
           isAdmin={isAdmin}
           isOwner={Boolean(user && user.email === selectedPano.user_email)}
         />
@@ -926,7 +926,7 @@ export default function HomeClient({ initialData = null }) {
 
       <div className="mx-auto max-w-[1400px]">
         <HeroSlider slides={slides} />
-        <PanoCarousel onPanoClick={(pano) => setSelectedPano(pano)} adminEmails={adminEmails} />
+        <PanoCarousel onPanoClick={(pano) => setSelectedPano(pano)} adminIds={adminIds} />
         <PanoStreakCard user={user} />
         <ContinueReadingCarousel books={continueReading} />
         <RecentlyAddedChapters chapters={latestChapters} currentUser={user} />
@@ -935,7 +935,7 @@ export default function HomeClient({ initialData = null }) {
         <DuyuruPaneli isAdmin={isAdmin} />
         <CategoryTiles categories={categories} />
         <CategoryRow title="Öne Çıkanlar" books={featuredBooks} isFeatured={true} />
-        <QuoteCarousel user={user} adminEmails={adminEmails} />
+        <QuoteCarousel user={user} adminIds={adminIds} />
         {Object.entries(booksByCategory || {}).map(([cat, books]) => (
           <CategoryRow key={cat} title={cat} books={books} />
         ))}
@@ -945,7 +945,7 @@ export default function HomeClient({ initialData = null }) {
 }
 
 const EMPTY_HOME = {
-  adminEmails: [],
+  adminIds: [],
   categories: [],
   editorsChoiceBooks: [],
   topReadBooks: [],

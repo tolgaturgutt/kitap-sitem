@@ -12,13 +12,14 @@ import BookCoverImage from '@/components/BookCoverImage';
 import CommentLikeButton from '@/components/CommentLikeButton';
 import HiddenByBlock from '@/components/HiddenByBlock';
 import { friendlyModerationError, reportContent, useBlocks } from '@/lib/blocks';
+import { PANO_COMMENT_COLS } from '@/lib/columns';
 
 // Bu yorum sadece commit için eklendi; çalışma mantığı değişmedi.
 export default function PanoModal({ 
   selectedPano, 
   onClose, 
   user, 
-  adminEmails = [],
+  adminIds = [],
   isAdmin = false,
   isOwner = false,
   onDelete = null 
@@ -87,13 +88,12 @@ export default function PanoModal({
     if (!selectedPano) return;
 
     async function fetchOwnerProfile() {
-      let ownerQuery = supabase.from('profiles').select('username, avatar_url, email,role');
-      if (selectedPano.user_id) {
-        ownerQuery = ownerQuery.eq('id', selectedPano.user_id);
-      } else {
-        ownerQuery = ownerQuery.eq('email', selectedPano.user_email);
-      }
-      const { data } = await ownerQuery.maybeSingle();
+      if (!selectedPano.user_id) return;
+      const { data } = await supabase
+        .from('profiles')
+        .select('id, username, avatar_url, role')
+        .eq('id', selectedPano.user_id)
+        .maybeSingle();
       if (data) setPanoOwnerProfile(data);
     }
 
@@ -140,14 +140,14 @@ export default function PanoModal({
 
       // B) Beğeni Sayısı
       promises.push(
-        supabase.from('pano_votes').select('*', { count: 'exact', head: true }).eq('pano_id', selectedPano.id)
+        supabase.from('pano_votes').select('id', { count: 'exact', head: true }).eq('pano_id', selectedPano.id)
           .then(({ count }) => ({ type: 'likes', count }))
       );
 
       // C) Kullanıcı Beğenmiş mi?
       if (user) {
         promises.push(
-          supabase.from('pano_votes').select('id').eq('pano_id', selectedPano.id).eq('user_email', user.email).maybeSingle()
+          supabase.from('pano_votes').select('id').eq('pano_id', selectedPano.id).eq('user_id', user.id).maybeSingle()
             .then(({ data }) => ({ type: 'hasLiked', data }))
         );
       }
@@ -156,7 +156,7 @@ export default function PanoModal({
       promises.push(
         supabase
           .from('pano_comments')
-          .select(`*, profiles:user_id ( username, avatar_url ,role)`)
+          .select(`${PANO_COMMENT_COLS}, profiles:user_id ( username, avatar_url ,role)`)
           .eq('pano_id', selectedPano.id)
           .order('created_at', { ascending: true })
           .then(({ data }) => ({ type: 'comments', data }))
@@ -235,7 +235,7 @@ export default function PanoModal({
     setPanoLikes(prev => hasLiked ? prev - 1 : prev + 1);
 
     if (originalHasLiked) {
-      const { error } = await supabase.from('pano_votes').delete().eq('pano_id', selectedPano.id).eq('user_email', user.email);
+      const { error } = await supabase.from('pano_votes').delete().eq('pano_id', selectedPano.id).eq('user_id', user.id);
       if (error) { // Hata olursa geri al
          setHasLiked(true);
          setPanoLikes(originalLikes);
@@ -243,7 +243,7 @@ export default function PanoModal({
     } else {
       const { data: insertedVote, error } = await supabase
         .from('pano_votes')
-        .insert({ pano_id: selectedPano.id, user_email: user.email })
+        .insert({ pano_id: selectedPano.id, user_email: user.email, user_id: user.id })
         .select('id')
         .single();
 
@@ -326,7 +326,7 @@ export default function PanoModal({
           username: username,
           content
         })
-        .select(`*, profiles:user_id ( username, avatar_url,role )`)
+        .select(`${PANO_COMMENT_COLS}, profiles:user_id ( username, avatar_url,role )`)
         .single();
 
       if (error) {
@@ -483,7 +483,7 @@ export default function PanoModal({
 
   const CommentItem = ({ comment, isReply = false }) => {
     const commentAuthorName = comment.profiles?.username || comment.username;
-    const isOwnComment = user && (comment.user_id === user.id || comment.user_email === user.email);
+    const isOwnComment = Boolean(user && comment.user_id === user.id);
     if (!isOwnComment && isHidden(comment.user_id, commentAuthorName)) {
       return (
         <div className={isReply ? 'ml-11' : ''}>
@@ -497,12 +497,12 @@ export default function PanoModal({
   };
 
   const CommentItemBody = ({ comment, isReply = false }) => {
-    const canDelete = isAdmin || isOwner || (user && user.email === comment.user_email);
+    const canDelete = isAdmin || isOwner || Boolean(user && comment.user_id === user.id);
     
     const displayAvatar = comment.profiles?.avatar_url;
     const displayUsername = comment.profiles?.username || comment.username;
     
-    const profileLink = user && comment.user_email === user.email 
+    const profileLink = user && comment.user_id === user.id 
       ? '/profil' 
       : `/yazar/${displayUsername}`;
 
@@ -528,7 +528,7 @@ export default function PanoModal({
             >
              <Username 
   username={displayUsername} 
-  isAdmin={adminEmails.includes(comment.user_email)} 
+  isAdmin={adminIds.includes(comment.user_id)} 
   isPremium={comment.profiles?.role === 'premium'} // 👈 YENİ EKLENEN
 />
             </Link>
@@ -539,7 +539,7 @@ export default function PanoModal({
                 ) : (
                   <button onClick={() => handleReportComment(comment.id, comment.content)} className="text-[9px] text-gray-400 hover:text-red-600 font-bold uppercase">RAPOR</button>
                 )}
-                {comment.user_id && user && comment.user_id !== user.id && !adminEmails.includes(comment.user_email) && !isBlocked(comment.user_id) && (
+                {comment.user_id && user && comment.user_id !== user.id && !adminIds.includes(comment.user_id) && !isBlocked(comment.user_id) && (
                   <button
                     onClick={() => {
                       if (confirm(`@${displayUsername} engellensin mi?`)) blockUser({ id: comment.user_id, username: displayUsername });
@@ -603,9 +603,9 @@ export default function PanoModal({
   const ownerProfile = panoOwnerProfile || selectedPano.profiles;
   const ownerUsername = ownerProfile?.username || selectedPano.username;
   const ownerAvatar = ownerProfile?.avatar_url;
-  const ownerEmail = ownerProfile?.email || selectedPano.user_email;
+  const ownerId = selectedPano.user_id || ownerProfile?.id;
   
-  const ownerProfileLink = user && ownerEmail === user.email 
+  const ownerProfileLink = user && ownerId === user.id 
     ? '/profil' 
     : `/yazar/${ownerUsername}`;
 
@@ -825,7 +825,7 @@ export default function PanoModal({
                     <p className="text-[10px] font-black uppercase">
   <Username 
     username={ownerUsername} 
-    isAdmin={adminEmails.includes(ownerEmail)} 
+    isAdmin={adminIds.includes(ownerId)} 
     isPremium={ownerProfile?.role === 'premium'} 
   />
 </p>
@@ -854,7 +854,7 @@ export default function PanoModal({
                      ŞİKAYET ET
                    </button>
                  )}
-                 {user && !isOwner && (selectedPano.user_id || ownerProfile?.id) && !adminEmails.includes(ownerEmail) && !isBlocked(selectedPano.user_id || ownerProfile?.id) && (
+                 {user && !isOwner && (selectedPano.user_id || ownerProfile?.id) && !adminIds.includes(ownerId) && !isBlocked(selectedPano.user_id || ownerProfile?.id) && (
                    <button
                      onClick={async () => {
                        if (!confirm(`@${ownerUsername} engellensin mi? Panolarını ve yorumlarını görmezsin.`)) return;

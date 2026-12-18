@@ -20,6 +20,8 @@ import { buildBadgeStats, EMPTY_BADGE_STATS, fetchProfileBadgeCounts } from '@/l
 import { getMobileProfileBannerUrl } from '@/lib/profileBannerUrls';
 import ProfileQuotes from '@/components/ProfileQuotes';
 import { StreakStat } from '@/components/PanoStreak';
+import { getAdminIds } from '@/lib/admins';
+import { BOOK_COLS, PANO_COLS, PROFILE_COLS } from '@/lib/columns';
 
 // --- YARDIMCI: SAYI FORMATLAMA ---
 function formatNumber(num) {
@@ -69,7 +71,7 @@ export default function YazarProfili() {
   const [showBanDialog, setShowBanDialog] = useState(false);
   const { isBlocked, blockUser, unblockUser } = useBlocks();
 
-  const [adminEmails, setAdminEmails] = useState([]);
+  const [adminIds, setAdminIds] = useState([]);
 
   // YENİ PANO STATE'LERİ
   const [showAddPano, setShowAddPano] = useState(false);
@@ -88,17 +90,17 @@ export default function YazarProfili() {
     async function load() {
       // HIZ: Birbirinden bağımsız bütün sorgular aynı anda gönderilir
       // (eskiden ~9 sorgu sırayla bekleniyordu).
-      const [{ data: { session } }, { data: adminList }, { data: p }] = await Promise.all([
+      const [{ data: { session } }, adminList, { data: p }] = await Promise.all([
         supabase.auth.getSession(),
-        supabase.from('announcement_admins').select('user_email'),
-        supabase.from('profiles').select('*').eq('username', username).single(),
+        getAdminIds(),
+        supabase.from('profiles').select(PROFILE_COLS).eq('username', username).single(),
       ]);
 
       const user = session?.user || null;
       setCurrentUser(user);
-      const emails = adminList?.map(a => a.user_email) || [];
-      setAdminEmails(emails);
-      if (user && emails.includes(user.email)) setIsAdmin(true);
+      const emails = adminList || []; // admin kullanıcı id'leri
+      setAdminIds(emails);
+      if (user && emails.includes(user.id)) setIsAdmin(true);
 
       if (!p) {
         setLoading(false);
@@ -121,7 +123,7 @@ export default function YazarProfili() {
       // Görseller arka planda yüklenir; sayfa onları beklemez.
       preloadProfileImages([p.avatar_url, activeBannerUrl]).then(() => setLoadedBannerUrl(authorBannerUrls.desktop));
 
-      setIsOwner(user && (user.id === p.id || user.email === p.email));
+      setIsOwner(Boolean(user && user.id === p.id));
       setAuthor(p);
 
       const oneWeekAgo = new Date(Date.now() - (7 * 24 * 60 * 60 * 1000)).toISOString();
@@ -136,15 +138,15 @@ export default function YazarProfili() {
         // --- KİTAPLAR (ORTAK YAZAR DESTEKLİ) ---
         supabase
           .from('books')
-          .select('*, total_comment_count, total_votes, chapters(id, views, word_count, is_draft)')
+          .select(`${BOOK_COLS}, chapters(id, views, word_count, is_draft)`)
           .or(`user_id.eq.${p.id},and(co_author_id.eq.${p.id},co_author_status.eq.accepted)`)
           .order('created_at', { ascending: false }),
         fetchProfileBadgeCounts(supabase, p.id),
         // --- PANOLAR (son 1 hafta) ---
         supabase
           .from('panolar')
-          .select('*, books(title, cover_url, is_draft), chapters(id, title, is_draft)')
-          .eq('user_email', p.email)
+          .select(`${PANO_COLS}, books(title, cover_url, is_draft), chapters(id, title, is_draft)`)
+          .eq('user_id', p.id)
           .or(`created_at.gte.${oneWeekAgo},expires_at.gt.${new Date().toISOString()}`)
           .order('created_at', { ascending: false }),
         // --- KUPALAR ---
@@ -156,14 +158,14 @@ export default function YazarProfili() {
             is_champion,
             event:events!event_participants_event_id_fkey(id, title, image_url, end_date)
           `)
-          .eq('user_email', p.email)
+          .eq('user_id', p.id)
           .or('is_champion.eq.true,placement.in.(1,2,3)'),
         // --- TAKİPÇİLER ---
         supabase
           .from('author_follows')
           .select(`
             follower_id,
-            profiles:follower_id ( username, full_name, avatar_url, email, role )
+            profiles:follower_id ( id, username, full_name, avatar_url, role )
           `)
           .eq('followed_id', p.id),
         // --- TAKİP ETTİKLERİ ---
@@ -171,7 +173,7 @@ export default function YazarProfili() {
           .from('author_follows')
           .select(`
             followed_id,
-            profiles:followed_id ( username, full_name, avatar_url, email, role )
+            profiles:followed_id ( id, username, full_name, avatar_url, role )
           `)
           .eq('follower_id', p.id),
       ]);
@@ -206,7 +208,7 @@ export default function YazarProfili() {
         full_name: item.profiles?.full_name,
         avatar_url: item.profiles?.avatar_url,
         role: item.profiles?.role,
-        is_admin: emails.includes(item.profiles?.email)
+        is_admin: emails.includes(item.profiles?.id)
       });
       setFollowersWithProfiles(followersData?.map(mapFollow) || []);
       setFollowingWithProfiles(followingData?.map(mapFollow) || []);
@@ -247,8 +249,9 @@ export default function YazarProfili() {
       book_id: selectedBookForPano.id,
       chapter_id: selectedChapterForPano?.id || null,
       user_email: currentUser.email,
+      user_id: currentUser.id,
       username: author.username
-    }).select('*, books(title, cover_url), chapters(id, title)').single();
+    }).select(`${PANO_COLS}, books(title, cover_url), chapters(id, title)`).single();
 
     if (!error) {
       const newPanoWithProfile = { ...data, profiles: author };
@@ -290,19 +293,13 @@ export default function YazarProfili() {
         username: myUsername,
         full_name: myProfile?.full_name,
         avatar_url: myProfile?.avatar_url,
-        is_admin: adminEmails.includes(currentUser.email)
+        is_admin: adminIds.includes(currentUser.id)
       }]);
 
 
       // Bildirim gönder
-      await supabase.from('notifications').insert({
-        recipient_email: author.email,
-        actor_username: myUsername,
-        type: 'follow',
-        book_title: null,
-        is_read: false,
-        created_at: new Date()
-      });
+      // Yazarın email'i istemciye gelmez; bildirimi veritabanı gönderir.
+      await supabase.rpc('notify_user_follow', { p_target: author.id });
     } else {
       toast.error(friendlyModerationError(error, "Hata oluştu"));
     }
@@ -395,9 +392,9 @@ export default function YazarProfili() {
         selectedPano={selectedPano}
         onClose={() => setSelectedPano(null)}
         user={currentUser}
-        adminEmails={adminEmails}
+        adminIds={adminIds}
         isAdmin={isAdmin}
-        isOwner={isOwner || (selectedPano && currentUser && selectedPano.user_email === currentUser.email)}
+        isOwner={isOwner || (selectedPano && currentUser && selectedPano.user_id === currentUser.id)}
         onDelete={removePanoFromList}
       />
 
@@ -464,7 +461,7 @@ export default function YazarProfili() {
 
                   {currentUser && currentUser.id !== author.id && (
                     <>
-                      {author.role !== 'admin' && !adminEmails.includes(author.email) && (
+                      {author.role !== 'admin' && !adminIds.includes(author.id) && (
                         <button
                           onClick={handleBlockToggle}
                           className={`px-4 md:px-6 py-2 md:py-2.5 rounded-full text-[9px] md:text-[10px] font-black uppercase tracking-widest transition-all ${
@@ -615,7 +612,7 @@ export default function YazarProfili() {
               )}
             </div>
           ) : activeTab === 'alıntılar' ? (
-            <ProfileQuotes profile={author} user={currentUser} adminEmails={adminEmails} />
+            <ProfileQuotes profile={author} user={currentUser} adminIds={adminIds} />
           ) : activeTab === 'panolar' ? (
             <div className="space-y-4 md:space-y-6">
 
